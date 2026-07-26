@@ -1,0 +1,64 @@
+# Build output
+build/
+**/build/
+bin/
+out/
+.gradle
+.gradle/
+
+# Ignore Gradle GUI config
+gradle-app.setting
+
+# Cache of project
+.gradletasknamecache
+
+# Common working directory
+run/
+runs/
+
+# IDE
+.idea/
+.idea_modules/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+atlassian-ide-plugin.xml
+
+# Compiled class file
+*.class
+
+# Log file
+*.log
+
+# Package files
+*.jar
+*.war
+*.zip
+*.tar.gz
+
+# Avoid ignoring the Gradle wrapper jar file (.jar files are ignored above)
+!gradle-wrapper.jar
+
+# JVM crash logs
+hs_err_pid*
+*.stackdump
+
+# OS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+[Dd]esktop.ini
+
+# Editors / assistants
+.claude
+CLAUDE.md
+
+# Vendored API docs: not wanted in-repo. The LibertyBans javadoc/sources are
+# available from Maven (space.arim.libertybans:bans-api:1.1.1:javadoc) and are
+# already in the Gradle cache.
+reference/

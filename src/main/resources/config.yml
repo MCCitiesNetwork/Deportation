@@ -1,0 +1,142 @@
+# Deportation configuration.
+#
+# On startup any option this file gains in a plugin update is merged into your copy automatically,
+# so you never have to delete the file to pick up new options.
+#
+# IMPORTANT - comments and rewrites: the YAML library this plugin uses (Sponge Configurate) can
+# read comments but cannot write them. This block, the file header, is the one part that survives.
+# Your VALUES are never touched. But on the one startup after an update that adds a new option, the
+# file is rewritten and the per-key comments below are lost. The plugin logs a warning when that
+# happens. The fully commented copy always lives inside the plugin jar, at config.yml - open the jar
+# (or the download page) to read the documentation for any key.
+#
+# Invalid values are clamped to the documented default rather than preventing the plugin from
+# enabling - check the server log after editing.
+#
+# Quick reference, so the essentials survive a rewrite:
+#   reminder-ticks       How often deported players get the reminder message. Default 6000 ticks
+#                        (= 5 minutes). Must be > 0; anything <= 0 is clamped back to 6000, because
+#                        a period of 0 would send the reminder every single tick.
+#   deport-join-location Teleport deported players here on join. Disabled by default.
+#   deportation-group    LuckPerms group added for the deportation and removed on release.
+#   allowed-commands     Commands still permitted while the `commands` restriction is on.
+#   deport-commands      Console commands run on deport / release. Supports %player%.
+#   undeport-commands
+#   restrictions         What a deported player cannot do. Every toggle defaults to true.
+#   database             MariaDB connection. See the `arguments` notes below for TLS.
+
+# How often the reminder message (language.yml: reminder-message) is sent to deported players,
+# in server ticks. 20 ticks = 1 second, so the default 6000 ticks = 5 minutes.
+# Must be greater than 0; anything <= 0 is clamped back to 6000, because a period of 0 would make
+# the scheduler send the reminder every single tick (20 messages a second).
+reminder-ticks: 6000
+
+# When enabled, deported players are sent here on join. Uses Paper teleportAsync
+# (async chunk prep; avoids sync chunk loads on the main thread).
+# If the world named below is not loaded at join time the teleport is skipped and the player
+# stays where they logged out.
+deport-join-location:
+  enabled: false
+  world: "world"
+  x: 0.5
+  y: 64.0
+  z: 0.5
+  yaw: 0.0
+  pitch: 0.0
+
+# LuckPerms group added for the duration of the deportation, and removed on release.
+deportation-group: "deported"
+
+# Commands a deported player may still run while the `commands` restriction below is enabled.
+# Matched against the command the player typed, so include the leading slash.
+allowed-commands:
+  - "/history"
+  - "/register"
+
+# Console commands to run when a player is deported / released. Supports %player%.
+deport-commands: []
+
+undeport-commands: []
+
+# What a deported player is prevented from doing. Every toggle defaults to true.
+# Set one to false to hand that behaviour back to the server or another plugin.
+# The denial message for each is in language.yml (the cannot-* keys).
+# A key you delete is treated as true, not as false - the plugin will not silently stop restricting
+# a deported player because a line went missing.
+restrictions:
+  # Makes deported players immune to all damage, including void, drowning, suffocation and
+  # fall damage.
+  # This defaults to true only to preserve the plugin's existing behaviour. It is worth a
+  # deliberate decision: combined with the invisibility applied to deported players, an
+  # immune player cannot be killed, cannot drown or fall out of the world, and cannot be
+  # removed from a deportation area by any in-game means. If your deportation area relies on
+  # walls rather than on immunity, false is the safer choice.
+  damage-immunity: true
+  # Breaking blocks.
+  block-break: true
+  # Placing blocks.
+  block-place: true
+  # Right/left-clicking blocks and entities (buttons, doors, chests, villagers, ...).
+  interact: true
+  # Opening any inventory other than their own (chests, shulkers, furnaces, ...).
+  inventory: true
+  # Picking items up off the ground.
+  item-pickup: true
+  # Dropping items. NEW in 2.0: dropping named items is a chat-bypass channel for a muted
+  # player, and drops are also how items get smuggled out of a deportation area.
+  item-drop: true
+  # Talking in chat. Deportation applies a LibertyBans mute as the audit trail; this toggle is
+  # the local enforcement that does not depend on LibertyBans being reachable.
+  chat: true
+  # Running commands, except those in allowed-commands above.
+  commands: true
+  # Editing sign text. NEW in 2.0: sign text is a chat-bypass channel for a muted player.
+  sign-editing: true
+  # Writing/signing books. NEW in 2.0: book text is a chat-bypass channel for a muted player.
+  book-editing: true
+
+# Database connection.
+#
+# Renamed from `mysql:` in 2.0, because the driver is now MariaDB Connector/J rather than MySQL
+# Connector/J. If your file still has a `mysql:` section, the plugin copies it here on the next
+# startup, translates the connection arguments, logs what it did and removes the old section.
+database:
+  # What is the hostname?
+  hostname: "localhost"
+  # What is the port? Most database ports are 3306.
+  port: 3306
+  # What is your database name?
+  database: "deportation"
+  # What is your database username?
+  username: "root"
+  # What is your database password?
+  password: ""
+  # Extra arguments appended to the JDBC URL. A leading "?" is optional.
+  #
+  # These are MariaDB Connector/J option names. They are NOT the same as MySQL Connector/J's, and
+  # two of the old ones are actively misleading if you carry them over:
+  #   * characterEncoding  does not exist in Connector/J 3.x and is ignored. It is also
+  #                        unnecessary - the driver always uses utf8mb4.
+  #   * useSSL=true        is accepted only as a deprecated alias, and the driver reads it as
+  #                        sslMode=VERIFY_FULL, not as "encrypt without checking the certificate".
+  #                        Left in place it will fail to connect until you supply a CA truststore.
+  #
+  # SECURITY: the default `sslMode=trust` encrypts the connection but does NOT verify the server's
+  # certificate, so it protects against passive sniffing only - an attacker who can intercept the
+  # connection can present any certificate and read or modify every query. That is acceptable for a
+  # database on localhost or on a private link; it is not acceptable across an untrusted network.
+  # It is the default because it is exactly what the old `useSSL=true` used to do, so upgrading does
+  # not change your connection's security either way.
+  #
+  # To verify the server properly you need a CA truststore, which is why it is not the default
+  # (it would break every existing localhost install). Once you have one, use:
+  #
+  #   arguments: "?sslMode=verify-full&trustStore=file:///path/to/truststore.jks&trustStorePassword=changeit"
+  #
+  # sslMode accepts: disable | trust | verify-ca | verify-full.
+  #   verify-ca    checks the certificate chain but not the hostname.
+  #   verify-full  also checks that the certificate matches the `hostname` above. Prefer this.
+  #
+  # Note: there is no "close the connection periodically" option. Connection recycling is handled by
+  # MyBatis' pooled data source, which the plugin configures itself.
+  arguments: "?sslMode=trust"

@@ -1,0 +1,31 @@
+name: Deportation
+version: "${version}"
+api-version: '1.21.8'
+main: net.minecraftcitiesnetwork.deportation.DeportationPlugin
+bootstrapper: net.minecraftcitiesnetwork.deportation.PluginBootstrap
+authors: [ MinecraftCitiesNetwork ]
+dependencies:
+  server:
+    LibertyBans:
+      load: BEFORE
+      required: true
+    LuckPerms:
+      load: BEFORE
+      required: true
+permissions:
+  deportation.deport:
+    description: Allows deporting players.
+    default: op
+  deportation.undeport:
+    description: Allows removing a player's deportation.
+    default: op
+  deportation.check:
+    description: Allows checking a player's deportation status.
+    default: op
+  deportation.admin:
+    description: Grants full access to all deportation commands.
+    default: op
+    children:
+      deportation.deport: true
+      deportation.undeport: true
+      deportation.check: true
