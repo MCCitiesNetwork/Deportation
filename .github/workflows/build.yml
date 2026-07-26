@@ -37,6 +37,10 @@ jobs:
           chmod +x ./gradlew
           ./gradlew build
 
+      # This repo is private, so artifacts count against the org's Actions storage
+      # quota (500 MB on Free). The shaded jar is ~4.8 MB, so a 14-day retention on
+      # every push and every PR adds up fast. Five days is long enough to grab a
+      # build from a recent run; anything older is quicker to rebuild than to find.
       - name: Upload plugin JAR
         uses: actions/upload-artifact@v6
         with:
@@ -45,4 +49,4 @@ jobs:
             build/libs/Deportation-*.jar
             !build/libs/Deportation-*-thin.jar
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 5
