@@ -42,7 +42,7 @@ dependencies {
     compileOnly("net.luckperms:api:5.4")
 
     // Command framework
-    implementation("org.incendo:cloud-paper:2.0.0")
+    implementation("org.incendo:cloud-paper:2.0.1")
 
     // Persistence. MyBatis supplies its own PooledDataSource, so there is no separate
     // connection pool: pool concurrency is bounded by ExecutorState's fixed DB pool.
