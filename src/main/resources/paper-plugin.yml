@@ -22,6 +22,9 @@ permissions:
   deportation.check:
     description: Allows checking a player's deportation status.
     default: op
+  deportation.reload:
+    description: Allows reloading config.yml and language.yml.
+    default: op
   deportation.admin:
     description: Grants full access to all deportation commands.
     default: op
@@ -29,3 +32,4 @@ permissions:
       deportation.deport: true
       deportation.undeport: true
       deportation.check: true
+      deportation.reload: true

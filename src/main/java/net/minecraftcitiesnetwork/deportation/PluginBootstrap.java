@@ -30,22 +30,8 @@ public final class PluginBootstrap implements io.papermc.paper.plugin.bootstrap.
                         .executionCoordinator(ExecutionCoordinator.simpleCoordinator())
                         .buildBootstrapped(context);
 
-        // Load-bearing, not decoration. This setting does exactly one thing:
-        //
-        //   CommandManager#isCommandRegistrationAllowed() ==
-        //       settings().get(ALLOW_UNSAFE_REGISTRATION) || state != AFTER_REGISTRATION
-        //
-        // i.e. it bypasses the registration-lifecycle lock. It has nothing to do with ambiguous
-        // or conflicting command syntax, despite the name.
-        //
-        // ModernPaperBrigadier locks registration the moment Paper's COMMANDS lifecycle registrar
-        // event fires ("Lock registration once event is called"), and that happens before
-        // JavaPlugin#onEnable. This plugin registers its commands from onEnable because they need
-        // the service, which needs the config and a migrated database — none of which exist during
-        // bootstrap. So without this flag, every command() call in onEnable would be refused.
-        //
-        // The alternative is registering inside the bootstrap lifecycle event, which would mean
-        // standing the whole persistence stack up at bootstrap time. Not worth it.
+        // Commands need the service, which exists only in onEnable, and Cloud refuses registrations that late
+        // unless this is set. Despite its name it changes nothing else.
         manager.settings().set(ManagerSetting.ALLOW_UNSAFE_REGISTRATION, true);
 
         this.commandManager = manager;

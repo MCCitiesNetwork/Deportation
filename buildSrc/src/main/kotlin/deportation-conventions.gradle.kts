@@ -1,0 +1,58 @@
+plugins {
+    java
+    checkstyle
+}
+
+// Precompiled script plugins cannot use the generated `libs` accessors, so the catalog is
+// read by name. Every version still lives in gradle/libs.versions.toml.
+val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
+
+group = "net.minecraftcitiesnetwork"
+version = providers.gradleProperty("version").get()
+
+val targetJavaVersion = libs.findVersion("java").get().requiredVersion.toInt()
+
+java.toolchain.languageVersion.set(JavaLanguageVersion.of(targetJavaVersion))
+
+repositories {
+    mavenCentral()
+    maven {
+        name = "papermc-repo"
+        url = uri("https://repo.papermc.io/repository/maven-public/")
+    }
+}
+
+dependencies {
+    compileOnly(libs.findLibrary("annotations").get())
+    testCompileOnly(libs.findLibrary("annotations").get())
+    testImplementation(platform(libs.findLibrary("junit-bom").get()))
+    testImplementation(libs.findLibrary("junit-jupiter").get())
+    testRuntimeOnly(libs.findLibrary("junit-platform-launcher").get())
+}
+
+checkstyle {
+    toolVersion = libs.findVersion("checkstyle").get().requiredVersion
+    configDirectory.set(rootProject.layout.projectDirectory.dir("config/checkstyle"))
+}
+
+tasks {
+    test {
+        useJUnitPlatform()
+    }
+
+    withType(JavaCompile::class) {
+        options.release.set(targetJavaVersion)
+        options.encoding = "UTF-8"
+        options.isFork = true
+        options.isDeprecation = true
+    }
+
+    processResources {
+        val projectVersion = project.version.toString()
+        // Declared as an input so a version change re-expands the descriptor.
+        inputs.property("version", projectVersion)
+        filesMatching("paper-plugin.yml") {
+            expand("version" to projectVersion)
+        }
+    }
+}

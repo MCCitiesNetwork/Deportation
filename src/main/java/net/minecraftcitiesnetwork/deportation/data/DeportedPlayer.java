@@ -4,53 +4,43 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.UUID;
 
 /**
  * An immutable deportation record, mapping one row of {@code deported_players}.
  *
- * <p>Absence is modelled as {@code null}, never as a {@code -1} sentinel and never as a primitive: a
- * nullable BIGINT read into a {@code long} silently becomes {@code 0}, which a naive expiry check
- * reads as "expired in 1970". Boxed-nullable fields make that impossible.
+ * <p>Absence is {@code null}, never a sentinel: a {@code 0} release time would read as "expired in 1970".
  *
- * <p>Liveness is deliberately absent: nothing here mirrors whether the player is online, and callers
- * ask Bukkit ({@code player.isOnline()}) instead. Persisted liveness can only be written by the join
- * and quit handlers, so an unclean shutdown strands a row as online forever — which is why V3 dropped
- * the {@code online} column rather than keeping a field nothing read back.
+ * <p>Nothing here says whether the player is online. That is Bukkit's to answer; a stored copy is wrong
+ * after every unclean shutdown.
  *
- * @param uuid                    the deported player's unique id (primary key)
- * @param playerName              last known name; persisted so nothing has to call
- *                                {@code Bukkit.getOfflinePlayer(uuid).getName()} on the main
- *                                thread (that can block on a Mojang profile lookup).
- *                                {@link #UNKNOWN_NAME} when the name was never recorded.
- * @param reason                  staff-supplied reason. Treated as untrusted text: always
- *                                substituted into messages via {@code Placeholder.unparsed}.
+ * @param uuid                    the deported player (primary key)
+ * @param playerName              last known name, stored so that nothing needs a blocking profile lookup;
+ *                                {@code null} for a row from before version 2.0, which did not record it
+ * @param reason                  staff-supplied, untrusted text: substitute it into messages with
+ *                                {@code MessageContainer.value}
  * @param releaseAt               when the deportation expires, or {@code null} for permanent
- * @param libertyBansPunishmentId the LibertyBans mute id, or {@code null} if none was created
- *                                (integration absent, or the mute call failed)
- * @param createdAt               when the deportation was first recorded
+ * @param libertyBansPunishmentId the LibertyBans mute, or {@code null} if none was created
+ * @param createdAt               when the player was first deported; an amendment does not move it
+ * @param group                   the LuckPerms group this deportation put the player in, or {@code null}
+ *                                for a row from before version 2.1, which did not record it
  */
 public record DeportedPlayer(@NotNull UUID uuid,
-                             @NotNull String playerName,
+                             @Nullable String playerName,
                              @NotNull String reason,
                              @Nullable Instant releaseAt,
                              @Nullable Long libertyBansPunishmentId,
-                             @NotNull Instant createdAt) {
-
-    /**
-     * Placeholder used when {@code player_name} is NULL — rows written before the V2 migration
-     * added the column have no name to recover. Applied on read by
-     * {@code TypeHandlers.PlayerNameTypeHandler} so this constant is the single source of truth
-     * and no SQL literal has to be kept in sync with it.
-     */
-    public static final String UNKNOWN_NAME = "Unknown";
+                             @NotNull Instant createdAt,
+                             @Nullable String group) {
 
     public DeportedPlayer {
         Objects.requireNonNull(uuid, "uuid");
-        Objects.requireNonNull(playerName, "playerName");
         Objects.requireNonNull(reason, "reason");
-        Objects.requireNonNull(createdAt, "createdAt");
+        // As precise as the columns, so that a record equals the row it is stored in.
+        createdAt = createdAt.truncatedTo(ChronoUnit.SECONDS);
+        releaseAt = releaseAt == null ? null : releaseAt.truncatedTo(ChronoUnit.MILLIS);
     }
 
     /**

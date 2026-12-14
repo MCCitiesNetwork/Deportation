@@ -1,9 +1,7 @@
 # Build output
 build/
-**/build/
 bin/
 out/
-.gradle
 .gradle/
 
 # Ignore Gradle GUI config
@@ -57,8 +55,3 @@ Thumbs.db
 # Editors / assistants
 .claude
 CLAUDE.md
-
-# Vendored API docs: not wanted in-repo. The LibertyBans javadoc/sources are
-# available from Maven (space.arim.libertybans:bans-api:1.1.1:javadoc) and are
-# already in the Gradle cache.
-reference/

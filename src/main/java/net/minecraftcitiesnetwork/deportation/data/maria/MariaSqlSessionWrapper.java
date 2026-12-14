@@ -8,13 +8,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.Objects;
 
-/**
- * The MariaDB {@link SqlSessionWrapper}: resolves each mapper against the session so callers never
- * name a mapper interface themselves.
- *
- * <p>Mapper lookups are cheap (MyBatis returns a proxy over the session's already-built
- * configuration), so nothing is cached here.
- */
+/** The MariaDB {@link SqlSessionWrapper}. */
 public record MariaSqlSessionWrapper(@NotNull SqlSession session) implements SqlSessionWrapper {
 
     public MariaSqlSessionWrapper {
@@ -23,18 +17,16 @@ public record MariaSqlSessionWrapper(@NotNull SqlSession session) implements Sql
 
     @Override
     public @NotNull DeportedPlayerMapper deportedPlayers() {
-        return this.session.getMapper(DeportedPlayerMapper.class);
+        return this.session.getMapper(MariaDeportedPlayerMapper.class);
     }
 
     @Override
     public @NotNull DeportationHistoryMapper history() {
-        return this.session.getMapper(DeportationHistoryMapper.class);
+        return this.session.getMapper(MariaDeportationHistoryMapper.class);
     }
 
     @Override
     public void close() {
-        // SqlSession.close() rolls back anything uncommitted. That is deliberate and load-bearing:
-        // every repository method that returns without reaching commit() relies on it.
         this.session.close();
     }
 }
