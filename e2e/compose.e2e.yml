@@ -1,0 +1,18 @@
+# Throwaway MariaDB for the live-server tests. Started by startE2eDb and deleted, data included, by
+# stopE2eDb. Its data is in memory only, its credentials are trivial, and it listens on localhost alone.
+name: deportation-e2e
+
+services:
+  mariadb:
+    image: mariadb:${MARIADB_VERSION:?set by the Gradle tasks}
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+    ports:
+      - "127.0.0.1:${MARIADB_PORT:?set by the Gradle tasks}:3306"
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

@@ -1,0 +1,16 @@
+name: DeportationE2eProbe
+version: "${version}"
+main: net.minecraftcitiesnetwork.deportation.e2e.ProbePlugin
+api-version: '1.21.8'
+description: Test-only setup and state readout for Deportation's live-server tests. Never install on a real server.
+dependencies:
+  server:
+    LuckPerms:
+      load: BEFORE
+      required: true
+    LibertyBans:
+      load: BEFORE
+      required: true
+    Deportation:
+      load: BEFORE
+      required: true

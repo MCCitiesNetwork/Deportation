@@ -1,34 +1,19 @@
 # Deportation configuration.
 #
-# On startup any option this file gains in a plugin update is merged into your copy automatically,
-# so you never have to delete the file to pick up new options.
+# This file is yours: the plugin never writes to it after creating it. When an update adds an option,
+# the plugin uses its default, logs a warning naming it, and describes it in defaults/config.yml,
+# which is refreshed on every start and reload. Copy what you need from there.
 #
-# IMPORTANT - comments and rewrites: the YAML library this plugin uses (Sponge Configurate) can
-# read comments but cannot write them. This block, the file header, is the one part that survives.
-# Your VALUES are never touched. But on the one startup after an update that adds a new option, the
-# file is rewritten and the per-key comments below are lost. The plugin logs a warning when that
-# happens. The fully commented copy always lives inside the plugin jar, at config.yml - open the jar
-# (or the download page) to read the documentation for any key.
+# Apply changes with /deportation reload. The `database` section needs a server restart.
 #
-# Invalid values are clamped to the documented default rather than preventing the plugin from
-# enabling - check the server log after editing.
-#
-# Quick reference, so the essentials survive a rewrite:
-#   reminder-ticks       How often deported players get the reminder message. Default 6000 ticks
-#                        (= 5 minutes). Must be > 0; anything <= 0 is clamped back to 6000, because
-#                        a period of 0 would send the reminder every single tick.
-#   deport-join-location Teleport deported players here on join. Disabled by default.
-#   deportation-group    LuckPerms group added for the deportation and removed on release.
-#   allowed-commands     Commands still permitted while the `commands` restriction is on.
-#   deport-commands      Console commands run on deport / release. Supports %player%.
-#   undeport-commands
-#   restrictions         What a deported player cannot do. Every toggle defaults to true.
-#   database             MariaDB connection. See the `arguments` notes below for TLS.
+# A number out of range or a blank name quietly becomes its default. So does an unreadable value under
+# `restrictions` or `deport-join-location`, except that a blank world there turns the teleport off.
+# Any other value of the wrong type, or a file that is not valid YAML, is an error in the server log:
+# a reload is refused, and at a start the plugin disables itself until you correct the file and restart.
 
 # How often the reminder message (language.yml: reminder-message) is sent to deported players,
 # in server ticks. 20 ticks = 1 second, so the default 6000 ticks = 5 minutes.
-# Must be greater than 0; anything <= 0 is clamped back to 6000, because a period of 0 would make
-# the scheduler send the reminder every single tick (20 messages a second).
+# Must be greater than 0; anything else becomes 6000.
 reminder-ticks: 6000
 
 # When enabled, deported players are sent here on join. Uses Paper teleportAsync
@@ -48,12 +33,13 @@ deport-join-location:
 deportation-group: "deported"
 
 # Commands a deported player may still run while the `commands` restriction below is enabled.
-# Matched against the command the player typed, so include the leading slash.
+# Matched against the command the player typed, with or without its leading slash.
 allowed-commands:
   - "/history"
   - "/register"
 
-# Console commands to run when a player is deported / released. Supports %player%.
+# Console commands to run when a player is deported, and again when the reason or time is changed, and when
+# they are released. Supports %player%.
 deport-commands: []
 
 undeport-commands: []
@@ -78,11 +64,11 @@ restrictions:
   block-place: true
   # Right/left-clicking blocks and entities (buttons, doors, chests, villagers, ...).
   interact: true
-  # Opening any inventory other than their own (chests, shulkers, furnaces, ...).
+  # Opening chests, shulkers, furnaces and so on, and moving items in any inventory, their own included.
   inventory: true
   # Picking items up off the ground.
   item-pickup: true
-  # Dropping items. NEW in 2.0: dropping named items is a chat-bypass channel for a muted
+  # Dropping items: dropping named items is a chat-bypass channel for a muted
   # player, and drops are also how items get smuggled out of a deportation area.
   item-drop: true
   # Talking in chat. Deportation applies a LibertyBans mute as the audit trail; this toggle is
@@ -90,16 +76,16 @@ restrictions:
   chat: true
   # Running commands, except those in allowed-commands above.
   commands: true
-  # Editing sign text. NEW in 2.0: sign text is a chat-bypass channel for a muted player.
+  # Editing sign text: sign text is a chat-bypass channel for a muted player.
   sign-editing: true
-  # Writing/signing books. NEW in 2.0: book text is a chat-bypass channel for a muted player.
+  # Writing/signing books: book text is a chat-bypass channel for a muted player.
   book-editing: true
 
 # Database connection.
 #
 # Renamed from `mysql:` in 2.0, because the driver is now MariaDB Connector/J rather than MySQL
-# Connector/J. If your file still has a `mysql:` section, the plugin copies it here on the next
-# startup, translates the connection arguments, logs what it did and removes the old section.
+# Connector/J. A file that still has a `mysql:` section and no `database:` section keeps working: the
+# plugin translates the connection arguments on each start and logs a warning asking you to rename it.
 database:
   # What is the hostname?
   hostname: "localhost"
@@ -112,6 +98,7 @@ database:
   # What is your database password?
   password: ""
   # Extra arguments appended to the JDBC URL. A leading "?" is optional.
+  # The plugin gives up on a statement after 10 seconds; add socketTimeout=<milliseconds> to change that.
   #
   # These are MariaDB Connector/J option names. They are NOT the same as MySQL Connector/J's, and
   # two of the old ones are actively misleading if you carry them over:

@@ -1,0 +1,38 @@
+[versions]
+java = "21"
+minecraft = "1.21.8"
+paper-api = "1.21.8-R0.1-SNAPSHOT"
+annotations = "26.0.2-1"
+libertybans = "1.2.0-M1"
+luckperms = "5.4"
+cloud-paper = "2.0.1"
+mybatis = "3.5.19"
+mariadb = "3.5.6"
+configurate = "4.2.0"
+# The server the database tests and the live tests run against.
+mariadb-server = "11.7"
+junit = "5.11.4"
+testcontainers = "2.0.5"
+checkstyle = "12.3.1"
+shadow = "9.3.1"
+run-paper = "3.0.2"
+plugwright = "3.1.0-SNAPSHOT"
+
+[libraries]
+shadow-gradle-plugin = { module = "com.gradleup.shadow:shadow-gradle-plugin", version.ref = "shadow" }
+paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper-api" }
+annotations = { module = "org.jetbrains:annotations", version.ref = "annotations" }
+libertybans-api = { module = "org.libertybans:bans-api", version.ref = "libertybans" }
+luckperms-api = { module = "net.luckperms:api", version.ref = "luckperms" }
+cloud-paper = { module = "org.incendo:cloud-paper", version.ref = "cloud-paper" }
+mybatis = { module = "org.mybatis:mybatis", version.ref = "mybatis" }
+mariadb-java-client = { module = "org.mariadb.jdbc:mariadb-java-client", version.ref = "mariadb" }
+configurate-yaml = { module = "org.spongepowered:configurate-yaml", version.ref = "configurate" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+testcontainers-mariadb = { module = "org.testcontainers:testcontainers-mariadb", version.ref = "testcontainers" }
+
+[plugins]
+run-paper = { id = "xyz.jpenilla.run-paper", version.ref = "run-paper" }
+plugwright = { id = "com.minecraftcitiesnetwork.plugwright", version.ref = "plugwright" }

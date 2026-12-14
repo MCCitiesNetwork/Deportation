@@ -2,57 +2,34 @@ package net.minecraftcitiesnetwork.deportation.data.maria;
 
 import net.minecraftcitiesnetwork.deportation.config.DatabaseSettings;
 import net.minecraftcitiesnetwork.deportation.data.Database;
-import net.minecraftcitiesnetwork.deportation.data.DeportedPlayer;
 import net.minecraftcitiesnetwork.deportation.data.SqlSessionWrapper;
-import net.minecraftcitiesnetwork.deportation.data.mapper.DeportationHistoryMapper;
 import net.minecraftcitiesnetwork.deportation.data.mapper.TypeHandlers;
-import net.minecraftcitiesnetwork.deportation.data.mapper.DeportedPlayerMapper;
 import org.apache.ibatis.datasource.pooled.PooledDataSource;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.session.SqlSessionFactoryBuilder;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
-import org.apache.ibatis.type.BaseTypeHandler;
 import org.apache.ibatis.type.JdbcType;
-import org.apache.ibatis.type.MappedTypes;
 import org.apache.ibatis.type.TypeHandlerRegistry;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import javax.sql.DataSource;
-import java.nio.file.Path;
-import java.sql.CallableStatement;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.logging.Logger;
+import javax.sql.DataSource;
 
 /**
- * MariaDB implementation of {@link Database}.
+ * MariaDB implementation of {@link Database}. MyBatis' own {@link PooledDataSource} is the only connection pool.
  *
- * <p>MyBatis' own {@link PooledDataSource} is the only connection pool; nothing else pools
- * connections, and concurrency is bounded above by {@code ExecutorState}'s fixed 4-thread database
- * executor. realty's three ping settings are carried over so a connection idle behind a firewall's
- * TCP timeout is validated before it is handed out.
- *
- * <h2>Classloading</h2>
- * The shaded jar relocates {@code org.mariadb}, and JDBC driver discovery goes through a classloader
- * that is not necessarily ours: {@code UnpooledDataSource} resolves the driver class lazily, on the
- * first {@code getConnection()}, via a chain that includes the thread context classloader. Two
- * defences, because either alone would be fragile:
- * <ul>
- *   <li>The pool is constructed with an explicit {@code driverClassLoader} — our own — which takes
- *       priority over the TCCL entirely. This is the real fix, since the lazy driver load happens
- *       long after construction returns.</li>
- *   <li>The TCCL is still pinned around pool construction and around {@link #initializeSchema}, both
- *       of which may run on the server main thread whose TCCL is the server's. {@code ExecutorState}
- *       already pins the plugin classloader on its database threads, and realty does the same
- *       through its {@code ThreadFactory}.</li>
- * </ul>
+ * <p>The driver class is loaded on the first connection, through the thread's context classloader unless the
+ * pool was given one. The server's cannot see the relocated driver, so the pool gets the plugin's, and the
+ * context classloader is pinned wherever the main thread opens connections.
  */
 public final class MariaDatabase implements Database {
 
@@ -65,18 +42,33 @@ public final class MariaDatabase implements Database {
     /** Validate a pooled connection that has been idle for longer than this, in milliseconds. */
     private static final int PING_CONNECTIONS_NOT_USED_FOR_MILLIS = 600_000;
 
+    /**
+     * Without one, a database that stops answering but keeps the connection open would hold a thread until the
+     * operating system gives up, and everything queued behind it.
+     */
+    private static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(10);
+
     private final PooledDataSource dataSource;
     private final SqlSessionFactory sessionFactory;
     private final Logger logger;
+    private final @Nullable Duration answerTimeout;
 
     /**
-     * @param settings connection settings; only {@link DatabaseSettings#jdbcUrl()},
-     *                 {@code username()} and {@code password()} are read
+     * @param settings where and how to connect
      * @param logger   logger for migration progress
      */
     public MariaDatabase(@NotNull DatabaseSettings settings, @NotNull Logger logger) {
+        this(settings, logger, ANSWER_TIMEOUT);
+    }
+
+    /** @param answerTimeout how long the database may take to answer a statement, once the schema is up to date */
+    MariaDatabase(@NotNull DatabaseSettings settings, @NotNull Logger logger, @NotNull Duration answerTimeout) {
         Objects.requireNonNull(settings, "settings");
         this.logger = Objects.requireNonNull(logger, "logger");
+
+        // An operator who set the driver's own option has decided for themselves. The driver ignores its case.
+        this.answerTimeout = settings.arguments().toLowerCase(Locale.ROOT).contains("sockettimeout=")
+                ? null : answerTimeout;
 
         ClassLoader pluginClassLoader = MariaDatabase.class.getClassLoader();
         ClassLoader previous = Thread.currentThread().getContextClassLoader();
@@ -99,17 +91,13 @@ public final class MariaDatabase implements Database {
         Environment environment = new Environment("deportation", new JdbcTransactionFactory(), dataSource);
         Configuration configuration = new Configuration(environment);
 
-        TypeHandlerRegistry typeHandlers = configuration.getTypeHandlerRegistry();
-        // Registered under both the null and the VARCHAR jdbcType keys: parameter binding resolves a
-        // handler at runtime with whatever jdbcType the statement declared (null when it declared
-        // none), and result mapping resolves with null. Missing either key is how a UUID silently
-        // falls through to ObjectTypeHandler and is written as "java.util.UUID@1b6d".
-        typeHandlers.register(UUID.class, new TypeHandlers.UuidAsStringTypeHandler());
-        typeHandlers.register(UUID.class, JdbcType.VARCHAR, TypeHandlers.UuidAsStringTypeHandler.class);
-        typeHandlers.register(UUID.class, JdbcType.CHAR, TypeHandlers.UuidAsStringTypeHandler.class);
+        // Before the mappers, which look their handlers up as they are added.
+        TypeHandlerRegistry handlers = configuration.getTypeHandlerRegistry();
+        handlers.register(UUID.class, new TypeHandlers.UuidAsStringTypeHandler());
+        handlers.register(Instant.class, JdbcType.BIGINT, new TypeHandlers.EpochMillisInstantTypeHandler());
 
-        configuration.addMapper(DeportedPlayerMapper.class);
-        configuration.addMapper(DeportationHistoryMapper.class);
+        configuration.addMapper(MariaDeportedPlayerMapper.class);
+        configuration.addMapper(MariaDeportationHistoryMapper.class);
         return new SqlSessionFactoryBuilder().build(configuration);
     }
 
@@ -124,16 +112,15 @@ public final class MariaDatabase implements Database {
     }
 
     @Override
-    public void initializeSchema(@NotNull Path migrationDir) throws SQLException {
-        Objects.requireNonNull(migrationDir, "migrationDir");
-        // First getConnection() of the process, therefore the point at which MyBatis lazily loads and
-        // registers the JDBC driver. Runs on the main thread during onEnable, whose TCCL is the
-        // server's, so pin ours for the duration.
+    public void initializeSchema() throws SQLException {
         ClassLoader previous = Thread.currentThread().getContextClassLoader();
         try {
             Thread.currentThread().setContextClassLoader(MariaDatabase.class.getClassLoader());
-            MariaSchemaMigrator.migrate(this.dataSource, migrationDir,
-                    MariaSchemaMigrator.defaultMigrations(), this.logger);
+            MariaSchemaMigrator.migrate(this.dataSource, MariaSchemaMigrator.defaultMigrations(), this.logger);
+            if (this.answerTimeout != null) {
+                // Only now, because a migration of a large table may take longer.
+                this.dataSource.setDefaultNetworkTimeout(Math.toIntExact(this.answerTimeout.toMillis()));
+            }
         } finally {
             Thread.currentThread().setContextClassLoader(previous);
         }
@@ -144,5 +131,4 @@ public final class MariaDatabase implements Database {
         // Idempotent: forceCloseAll on an already-drained pool is a no-op.
         this.dataSource.forceCloseAll();
     }
-
 }

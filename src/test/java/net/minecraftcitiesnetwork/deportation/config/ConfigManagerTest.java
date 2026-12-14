@@ -1,6 +1,9 @@
 package net.minecraftcitiesnetwork.deportation.config;
 
+import net.minecraftcitiesnetwork.deportation.CapturingLogger;
 import net.minecraftcitiesnetwork.deportation.localisation.MessageKeys;
+import net.minecraftcitiesnetwork.deportation.localisation.TestMessages;
+import net.minecraftcitiesnetwork.deportation.restriction.Restriction;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -8,103 +11,50 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.logging.Handler;
 import java.util.logging.Level;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
 
 /**
- * Exercises the real {@link ConfigManager} load path against a temporary data folder.
- *
- * <p>The merge-and-save-back is the riskiest part of the Configurate port - it is the only code that
- * writes to a file the operator owns - so it is tested directly rather than by inspection: an
- * operator file with edits, comments and a legacy section goes in, and the resulting file and
- * published records come out.
+ * Exercises the real {@link ConfigManager} load path against a temporary data folder: an operator
+ * file with edits, comments or a legacy section goes in, the published records come out, and the
+ * file itself must be byte-for-byte what the operator left there.
  */
 class ConfigManagerTest {
 
-    /** Captures log output so the tests can assert on the warnings operators are meant to see. */
-    private static final class CapturingLogger extends Handler {
+    @TempDir
+    private Path dataFolder;
+    private final CapturingLogger log = new CapturingLogger();
 
-        private final List<LogRecord> records = new ArrayList<>();
-        private final Logger logger = Logger.getAnonymousLogger();
-
-        CapturingLogger() {
-            this.logger.setUseParentHandlers(false);
-            this.logger.addHandler(this);
-        }
-
-        @Override
-        public void publish(LogRecord record) {
-            this.records.add(record);
-        }
-
-        @Override
-        public void flush() {
-        }
-
-        @Override
-        public void close() {
-        }
-
-        Logger logger() {
-            return this.logger;
-        }
-
-        boolean logged(Level level, String fragment) {
-            return this.records.stream()
-                    .anyMatch(record -> record.getLevel().equals(level)
-                            && record.getMessage() != null
-                            && record.getMessage().contains(fragment));
-        }
-
-        String all() {
-            StringBuilder text = new StringBuilder();
-            for (LogRecord record : this.records) {
-                text.append(record.getLevel()).append(": ").append(record.getMessage()).append('\n');
-            }
-            return text.toString();
-        }
+    private ConfigManager manager() {
+        return new ConfigManager(this.dataFolder, this.log.logger(), ShippedFiles::open);
     }
 
-    private static InputStream bundled(String name) {
-        return ConfigManagerTest.class.getResourceAsStream("/" + name);
+    /** Starts the plugin's configuration, as often as a test asks. */
+    private ConfigManager loaded() throws IOException {
+        ConfigManager config = manager();
+        config.load();
+        return config;
     }
 
-    private static String bundledText(String name) {
-        try (InputStream stream = bundled(name)) {
-            Assertions.assertNotNull(stream, name + " is not on the test classpath");
-            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            throw new AssertionError(ex);
-        }
+    private ConfigManager loaded(String configYaml) throws IOException {
+        write("config.yml", configYaml);
+        return loaded();
     }
 
-    private static ConfigManager manager(Path dataFolder, CapturingLogger log) {
-        return new ConfigManager(dataFolder, log.logger(), ConfigManagerTest::bundled);
+    private static String message(ConfigManager config, String key) {
+        return TestMessages.plain(config.messages().messageFor(key));
     }
 
-    private static String read(Path file) {
-        try {
-            return Files.readString(file, StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            throw new AssertionError(ex);
-        }
+    private String read(String name) throws IOException {
+        return Files.readString(this.dataFolder.resolve(name));
     }
 
-    private static void write(Path file, String content) {
-        try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, content, StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            throw new AssertionError(ex);
-        }
+    private void write(String name, String content) throws IOException {
+        Path file = this.dataFolder.resolve(name);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content);
     }
 
     @Nested
@@ -113,47 +63,41 @@ class ConfigManagerTest {
 
         @Test
         @DisplayName("copies both resources out verbatim, comments included")
-        void copiesResourcesVerbatim(@TempDir Path dataFolder) throws IOException {
-            CapturingLogger log = new CapturingLogger();
-            manager(dataFolder, log).load();
+        void copiesResourcesVerbatim() throws IOException {
+            loaded();
 
-            // A byte-for-byte copy, then a merge that changes nothing, so the save is skipped and
-            // the per-key comments the YAML backend cannot write survive on disk.
-            Assertions.assertEquals(bundledText("config.yml"),
-                    read(dataFolder.resolve("config.yml")));
-            Assertions.assertEquals(bundledText("language.yml"),
-                    read(dataFolder.resolve("language.yml")));
-            Assertions.assertFalse(log.logged(Level.WARNING, "stripped its comments"),
-                    "a fresh install must not rewrite the files it just copied:\n" + log.all());
+            Assertions.assertEquals(ShippedFiles.text("config.yml"),
+                    read("config.yml"));
+            Assertions.assertEquals(ShippedFiles.text("language.yml"),
+                    read("language.yml"));
+            Assertions.assertFalse(log.logged(Level.WARNING, "missing keys"), log.all());
         }
 
         @Test
         @DisplayName("publishes the shipped defaults")
-        void publishesDefaults(@TempDir Path dataFolder) throws IOException {
-            ConfigManager config = manager(dataFolder, new CapturingLogger());
-            config.load();
+        void publishesDefaults() throws IOException {
+            ConfigManager config = loaded();
             Assertions.assertEquals(DeportationSettings.defaults(), config.settings());
             Assertions.assertEquals(DatabaseSettings.defaults(), config.databaseSettings());
-            Assertions.assertEquals("<red>You don't have permission to do that.",
-                    config.messages().rawFor(MessageKeys.NO_PERMISSION));
+            Assertions.assertEquals("You don't have permission to do that.",
+                    message(config, MessageKeys.NO_PERMISSION));
         }
 
         @Test
         @DisplayName("creates the data folder if it does not exist")
-        void createsDataFolder(@TempDir Path parent) throws IOException {
-            Path dataFolder = parent.resolve("Deportation");
-            manager(dataFolder, new CapturingLogger()).load();
-            Assertions.assertTrue(Files.isDirectory(dataFolder));
+        void createsDataFolder() throws IOException {
+            Path absent = ConfigManagerTest.this.dataFolder.resolve("plugins/Deportation");
+            new ConfigManager(absent, log.logger(), ShippedFiles::open).load();
+            Assertions.assertTrue(Files.isDirectory(absent));
         }
 
         @Test
         @DisplayName("a second load leaves the files untouched")
-        void reloadIsIdempotent(@TempDir Path dataFolder) throws IOException {
-            ConfigManager config = manager(dataFolder, new CapturingLogger());
+        void reloadIsIdempotent() throws IOException {
+            ConfigManager config = loaded();
+            String afterFirst = read("config.yml");
             config.load();
-            String afterFirst = read(dataFolder.resolve("config.yml"));
-            config.load();
-            Assertions.assertEquals(afterFirst, read(dataFolder.resolve("config.yml")));
+            Assertions.assertEquals(afterFirst, read("config.yml"));
         }
     }
 
@@ -163,8 +107,8 @@ class ConfigManagerTest {
 
         @Test
         @DisplayName("settings() and databaseSettings() refuse to invent a snapshot")
-        void throwBeforeLoad(@TempDir Path dataFolder) {
-            ConfigManager config = manager(dataFolder, new CapturingLogger());
+        void throwBeforeLoad() {
+            ConfigManager config = manager();
             Assertions.assertThrows(IllegalStateException.class, config::settings);
             Assertions.assertThrows(IllegalStateException.class, config::databaseSettings);
             Assertions.assertNotNull(config.messages(),
@@ -198,20 +142,17 @@ class ConfigManagerTest {
 
         @Test
         @DisplayName("keeps every operator value and fills in only the missing keys")
-        void keepsOperatorValues(@TempDir Path dataFolder) throws IOException {
-            write(dataFolder.resolve("config.yml"), OPERATOR_CONFIG);
-            CapturingLogger log = new CapturingLogger();
-            ConfigManager config = manager(dataFolder, log);
-            config.load();
+        void keepsOperatorValues() throws IOException {
+            ConfigManager config = loaded(OPERATOR_CONFIG);
 
             DeportationSettings settings = config.settings();
             Assertions.assertEquals(200, settings.reminderTicks());
             Assertions.assertEquals("quarantine", settings.deportationGroup());
             Assertions.assertEquals(List.of("/history"), settings.allowedCommands(),
                     "the operator's list must not gain the jar's extra entries");
-            Assertions.assertFalse(settings.restrictions().damageImmunity(),
+            Assertions.assertFalse(settings.restrictions().has(Restriction.DAMAGE_IMMUNITY),
                     "the operator turned damage-immunity off");
-            Assertions.assertTrue(settings.restrictions().blockBreak(),
+            Assertions.assertTrue(settings.restrictions().has(Restriction.BLOCK_BREAK),
                     "a toggle the operator never wrote defaults to true, not false");
             Assertions.assertEquals(List.of(), settings.deportCommands(),
                     "deport-commands was merged in from the jar");
@@ -229,81 +170,67 @@ class ConfigManagerTest {
         }
 
         @Test
-        @DisplayName("writes the merged keys back, keeping the operator's header")
-        void savesMergedKeysAndKeepsHeader(@TempDir Path dataFolder) throws IOException {
-            Path file = dataFolder.resolve("config.yml");
-            write(file, OPERATOR_CONFIG);
-            CapturingLogger log = new CapturingLogger();
-            manager(dataFolder, log).load();
-
-            String saved = read(file);
-            Assertions.assertTrue(saved.contains("# Our own header, written by us."),
-                    "the operator's header must survive the rewrite:\n" + saved);
-            Assertions.assertTrue(saved.contains("undeport-commands:"),
-                    "the merge should have added undeport-commands:\n" + saved);
-            Assertions.assertTrue(saved.contains("book-editing: true"),
-                    "the merge should have added the missing restriction toggles:\n" + saved);
-            Assertions.assertTrue(saved.contains("reminder-ticks: 200"),
-                    "the operator's value must be written back, not the jar default:\n" + saved);
-            Assertions.assertTrue(saved.contains("damage-immunity: false"), saved);
-            Assertions.assertTrue(saved.contains("s3cret"),
-                    "the operator's database credentials must survive the rewrite:\n" + saved);
-            Assertions.assertTrue(log.logged(Level.INFO, "Merged new default entries"), log.all());
-            Assertions.assertTrue(log.logged(Level.WARNING, "stripped its comments"),
-                    "an operator whose comments were just deleted has to be told:\n" + log.all());
+        @DisplayName("a section without any keys still restricts, and stops nothing from loading")
+        void emptySectionsAreHarmless() throws IOException {
+            ConfigManager config = loaded("restrictions:\ndeport-join-location:\ndatabase:\n");
+            Assertions.assertEquals(DeportationSettings.defaults(), config.settings());
+            Assertions.assertEquals(DatabaseSettings.defaults(), config.databaseSettings());
         }
 
         @Test
-        @DisplayName("the merged file re-reads to the same values and is then left alone")
-        void mergeIsStable(@TempDir Path dataFolder) throws IOException {
-            Path file = dataFolder.resolve("config.yml");
-            write(file, OPERATOR_CONFIG);
-            manager(dataFolder, new CapturingLogger()).load();
-            String afterFirst = read(file);
-
-            CapturingLogger second = new CapturingLogger();
-            ConfigManager reloaded = manager(dataFolder, second);
-            reloaded.load();
-            Assertions.assertEquals(afterFirst, read(file),
-                    "a second load must not rewrite an already-complete file");
-            Assertions.assertFalse(second.logged(Level.WARNING, "stripped its comments"),
-                    second.all());
-            Assertions.assertEquals(200, reloaded.settings().reminderTicks());
-            Assertions.assertEquals("db.internal", reloaded.databaseSettings().hostname());
+        @DisplayName("never writes to the operator's file, so every comment survives")
+        void operatorFileIsNeverRewritten() throws IOException {
+            loaded(OPERATOR_CONFIG);
+            Assertions.assertEquals(OPERATOR_CONFIG, read("config.yml"));
         }
 
         @Test
-        @DisplayName("a file with no header inherits the jar's")
-        void inheritsJarHeader(@TempDir Path dataFolder) throws IOException {
-            Path file = dataFolder.resolve("config.yml");
-            write(file, "reminder-ticks: 200\n");
-            manager(dataFolder, new CapturingLogger()).load();
-            Assertions.assertTrue(read(file).startsWith("# Deportation configuration."),
-                    "the jar header should have been copied in:\n" + read(file));
+        @DisplayName("warns once per file, naming the keys the operator lacks")
+        void missingKeysAreReported() throws IOException {
+            loaded(OPERATOR_CONFIG);
+            Assertions.assertTrue(log.logged(Level.WARNING, "config.yml is missing keys"), log.all());
+            Assertions.assertTrue(log.logged(Level.WARNING, "undeport-commands"), log.all());
+            Assertions.assertTrue(log.logged(Level.WARNING, "restrictions.book-editing"), log.all());
+            Assertions.assertTrue(log.logged(Level.WARNING, "defaults/config.yml"), log.all());
+            Assertions.assertFalse(log.logged(Level.WARNING, "language.yml is missing"), log.all());
         }
 
         @Test
-        @DisplayName("non-ASCII message text survives the round trip")
-        void utf8RoundTrip(@TempDir Path dataFolder) throws IOException {
-            Path file = dataFolder.resolve("language.yml");
-            write(file, "no-permission: \"<red>Vous n'avez pas la permission — désolé ✦\"\n");
-            ConfigManager config = manager(dataFolder, new CapturingLogger());
-            config.load();
-            Assertions.assertEquals("<red>Vous n'avez pas la permission — désolé ✦",
-                    config.messages().rawFor(MessageKeys.NO_PERMISSION));
-            Assertions.assertTrue(read(file).contains("désolé ✦"),
-                    "the saved file lost its non-ASCII text:\n" + read(file));
+        @DisplayName("an omitted allowed-commands means the shipped list, not an empty one")
+        void missingListTakesTheShippedDefault() throws IOException {
+            ConfigManager config = loaded("reminder-ticks: 200\n");
+            Assertions.assertEquals(DeportationSettings.DEFAULT_ALLOWED_COMMANDS,
+                    config.settings().allowedCommands());
+        }
+
+        @Test
+        @DisplayName("a reference copy of each default is refreshed on every load")
+        void referenceCopiesAreWritten() throws IOException {
+            write("config.yml", OPERATOR_CONFIG);
+            write("defaults/config.yml", "stale: true\n");
+            loaded();
+            Assertions.assertEquals(ShippedFiles.text("config.yml"), read("defaults/config.yml"));
+            Assertions.assertEquals(ShippedFiles.text("language.yml"), read("defaults/language.yml"));
+        }
+
+        @Test
+        @DisplayName("non-ASCII message text is read as UTF-8")
+        void utf8IsRead() throws IOException {
+            write("language.yml",
+                    "no-permission: \"<red>Vous n'avez pas la permission — désolé ✦\"\n");
+            ConfigManager config = loaded();
+            Assertions.assertEquals("Vous n'avez pas la permission — désolé ✦",
+                    message(config, MessageKeys.NO_PERMISSION));
         }
 
         @Test
         @DisplayName("a missing message key is merged in from the jar")
-        void mergesMissingMessages(@TempDir Path dataFolder) throws IOException {
-            write(dataFolder.resolve("language.yml"), "no-permission: \"nope\"\n");
-            ConfigManager config = manager(dataFolder, new CapturingLogger());
-            config.load();
-            Assertions.assertEquals("nope", config.messages().rawFor(MessageKeys.NO_PERMISSION));
+        void mergesMissingMessages() throws IOException {
+            write("language.yml", "no-permission: \"nope\"\n");
+            ConfigManager config = loaded();
+            Assertions.assertEquals("nope", message(config, MessageKeys.NO_PERMISSION));
             Assertions.assertNotEquals(MessageKeys.PLAYER_DEPORTED,
-                    config.messages().rawFor(MessageKeys.PLAYER_DEPORTED),
+                    message(config, MessageKeys.PLAYER_DEPORTED),
                     "player-deported should have been merged in from the jar");
         }
     }
@@ -324,76 +251,39 @@ class ConfigManagerTest {
                 """;
 
         @Test
-        @DisplayName("is read instead of the merged-in defaults")
-        void legacySectionIsRead(@TempDir Path dataFolder) throws IOException {
-            write(dataFolder.resolve("config.yml"), LEGACY_CONFIG);
-            CapturingLogger log = new CapturingLogger();
-            ConfigManager config = manager(dataFolder, log);
-            config.load();
-
-            DatabaseSettings database = config.databaseSettings();
-            Assertions.assertEquals("db.internal", database.hostname(),
-                    "reverting an operator's database host to localhost is the worst possible "
-                            + "outcome of this migration");
-            Assertions.assertEquals(3307, database.port());
-            Assertions.assertEquals("mcn", database.database());
-            Assertions.assertEquals("mcn_user", database.username());
-            Assertions.assertEquals("s3cret", database.password());
+        @DisplayName("is used on every start, translated, with the file untouched")
+        void isUsedOnEveryStart() throws IOException {
+            for (int start = 0; start < 2; start++) {
+                // useSSL=true would be read by MariaDB Connector/J as sslMode=VERIFY_FULL, which needs a CA
+                // truststore and would fail to connect at all.
+                Assertions.assertEquals(
+                        new DatabaseSettings("db.internal", 3307, "mcn", "mcn_user", "s3cret", "?sslMode=trust"),
+                        loaded(LEGACY_CONFIG).databaseSettings());
+            }
+            Assertions.assertEquals(LEGACY_CONFIG, read("config.yml"));
         }
 
         @Test
-        @DisplayName("has its MySQL connection arguments translated")
-        void argumentsAreTranslated(@TempDir Path dataFolder) throws IOException {
-            write(dataFolder.resolve("config.yml"), LEGACY_CONFIG);
-            ConfigManager config = manager(dataFolder, new CapturingLogger());
-            config.load();
-            // useSSL=true would be read by MariaDB Connector/J as sslMode=VERIFY_FULL, which needs
-            // a CA truststore and would fail to connect at all.
-            Assertions.assertEquals("?sslMode=trust", config.databaseSettings().arguments());
-            Assertions.assertEquals("jdbc:mariadb://db.internal:3307/mcn?sslMode=trust",
-                    config.databaseSettings().jdbcUrl());
-        }
-
-        @Test
-        @DisplayName("warns loudly, naming what it connected to")
-        void warns(@TempDir Path dataFolder) throws IOException {
-            write(dataFolder.resolve("config.yml"), LEGACY_CONFIG);
-            CapturingLogger log = new CapturingLogger();
-            manager(dataFolder, log).load();
-            Assertions.assertTrue(log.logged(Level.WARNING, "Migrated your legacy"), log.all());
+        @DisplayName("is warned about, naming the database but not the password")
+        void warns() throws IOException {
+            loaded(LEGACY_CONFIG);
+            Assertions.assertTrue(log.logged(Level.WARNING, "legacy `mysql:`"), log.all());
             Assertions.assertTrue(log.logged(Level.WARNING, "db.internal:3307/mcn"), log.all());
+            Assertions.assertFalse(log.all().contains("s3cret"), log.all());
         }
 
         @Test
-        @DisplayName("is rewritten as database: and removed, so the next start still works")
-        void migrationIsPersisted(@TempDir Path dataFolder) throws IOException {
-            Path file = dataFolder.resolve("config.yml");
-            write(file, LEGACY_CONFIG);
-            manager(dataFolder, new CapturingLogger()).load();
-
-            String saved = read(file);
-            Assertions.assertFalse(saved.contains("mysql:"),
-                    "the stale section must be removed: left behind, the next start would read the "
-                            + "merged-in database: defaults and silently connect to localhost\n"
-                            + saved);
-            Assertions.assertTrue(saved.contains("database:"), saved);
-
-            // The regression this guards: a fallback keyed on post-merge presence fires exactly
-            // once, and the *second* restart quietly reverts to localhost/root.
-            CapturingLogger second = new CapturingLogger();
-            ConfigManager reloaded = manager(dataFolder, second);
-            reloaded.load();
-            Assertions.assertEquals("db.internal", reloaded.databaseSettings().hostname());
-            Assertions.assertEquals("mcn_user", reloaded.databaseSettings().username());
-            Assertions.assertEquals("?sslMode=trust", reloaded.databaseSettings().arguments());
-            Assertions.assertFalse(second.logged(Level.WARNING, "Migrated your legacy"),
-                    "the migration must not repeat once it has been persisted:\n" + second.all());
+        @DisplayName("takes the defaults for what it leaves out")
+        void incompleteSectionTakesDefaults() throws IOException {
+            Assertions.assertEquals("jdbc:mariadb://db.internal:3306/deportation?sslMode=trust",
+                    loaded("mysql:\n  hostname: db.internal\n").databaseSettings().jdbcUrl());
+            Assertions.assertTrue(log.logged(Level.WARNING, "db.internal:3306/deportation"), log.all());
         }
 
         @Test
         @DisplayName("a database: section already present wins over a leftover mysql: one")
-        void modernSectionWins(@TempDir Path dataFolder) throws IOException {
-            write(dataFolder.resolve("config.yml"), """
+        void modernSectionWins() throws IOException {
+            ConfigManager config = loaded("""
                     mysql:
                       hostname: "old.host"
                       database: "old"
@@ -405,16 +295,14 @@ class ConfigManagerTest {
                       password: ""
                       arguments: "?sslMode=trust"
                     """);
-            ConfigManager config = manager(dataFolder, new CapturingLogger());
-            config.load();
             Assertions.assertEquals("new.host", config.databaseSettings().hostname());
             Assertions.assertEquals("new", config.databaseSettings().database());
         }
 
         @Test
         @DisplayName("a hand-written database.arguments using MySQL names is warned about, not edited")
-        void handWrittenLegacyArgumentsAreWarnedAbout(@TempDir Path dataFolder) throws IOException {
-            write(dataFolder.resolve("config.yml"), """
+        void handWrittenLegacyArgumentsAreWarnedAbout() throws IOException {
+            ConfigManager config = loaded("""
                     database:
                       hostname: "localhost"
                       port: 3306
@@ -423,9 +311,6 @@ class ConfigManagerTest {
                       password: ""
                       arguments: "?characterEncoding=utf8&useSSL=true"
                     """);
-            CapturingLogger log = new CapturingLogger();
-            ConfigManager config = manager(dataFolder, log);
-            config.load();
             Assertions.assertEquals("?characterEncoding=utf8&useSSL=true",
                     config.databaseSettings().arguments(),
                     "a deliberate database.arguments is the operator's to own");
@@ -438,43 +323,32 @@ class ConfigManagerTest {
     class LegacyReminderSection {
 
         @Test
-        @DisplayName("is moved to reminder-ticks and honoured")
-        void isMigrated(@TempDir Path dataFolder) throws IOException {
-            Path file = dataFolder.resolve("config.yml");
-            write(file, "reminder:\n  ticks: 200\n");
-            CapturingLogger log = new CapturingLogger();
-            ConfigManager config = manager(dataFolder, log);
-            config.load();
+        @DisplayName("is honoured, with the file untouched")
+        void isHonoured() throws IOException {
+            ConfigManager config = loaded("reminder:\n  ticks: 200\n");
 
             Assertions.assertEquals(200, config.settings().reminderTicks(),
                     "the operator's tuned reminder period must not be reset to the default");
-            Assertions.assertTrue(log.logged(Level.WARNING, "Moved your legacy"), log.all());
+            Assertions.assertTrue(log.logged(Level.WARNING, "legacy `reminder.ticks`"), log.all());
 
-            String saved = read(file);
-            Assertions.assertTrue(saved.contains("reminder-ticks: 200"), saved);
-            Assertions.assertFalse(saved.contains("reminder:"), saved);
+            Assertions.assertEquals("reminder:\n  ticks: 200\n", read("config.yml"));
 
-            ConfigManager reloaded = manager(dataFolder, new CapturingLogger());
-            reloaded.load();
+            ConfigManager reloaded = loaded();
             Assertions.assertEquals(200, reloaded.settings().reminderTicks());
         }
 
         @Test
         @DisplayName("a non-positive legacy value is still clamped")
-        void nonPositiveIsClamped(@TempDir Path dataFolder) throws IOException {
-            write(dataFolder.resolve("config.yml"), "reminder:\n  ticks: 0\n");
-            ConfigManager config = manager(dataFolder, new CapturingLogger());
-            config.load();
+        void nonPositiveIsClamped() throws IOException {
+            ConfigManager config = loaded("reminder:\n  ticks: 0\n");
             Assertions.assertEquals(DeportationSettings.DEFAULT_REMINDER_TICKS,
                     config.settings().reminderTicks());
         }
 
         @Test
         @DisplayName("reminder-ticks already present wins")
-        void modernKeyWins(@TempDir Path dataFolder) throws IOException {
-            write(dataFolder.resolve("config.yml"), "reminder-ticks: 300\nreminder:\n  ticks: 200\n");
-            ConfigManager config = manager(dataFolder, new CapturingLogger());
-            config.load();
+        void modernKeyWins() throws IOException {
+            ConfigManager config = loaded("reminder-ticks: 300\nreminder:\n  ticks: 200\n");
             Assertions.assertEquals(300, config.settings().reminderTicks());
         }
     }
@@ -492,42 +366,97 @@ class ConfigManagerTest {
                 """;
 
         @Test
-        @DisplayName("is logged at SEVERE and never overwritten")
-        void isNeverOverwritten(@TempDir Path dataFolder) throws IOException {
-            Path file = dataFolder.resolve("config.yml");
-            write(file, BROKEN);
-            CapturingLogger log = new CapturingLogger();
-            ConfigManager config = manager(dataFolder, log);
-            config.load();
+        @DisplayName("stops the first load and is never overwritten")
+        void isRefusedAndNeverOverwritten() throws IOException {
+            write("config.yml", BROKEN);
 
-            Assertions.assertEquals(BROKEN, read(file),
+            Assertions.assertThrows(IOException.class, manager()::load);
+
+            Assertions.assertEquals(BROKEN, read("config.yml"),
                     "overwriting a file we could not parse would destroy the operator's work");
-            Assertions.assertTrue(log.logged(Level.SEVERE, "Could not parse config.yml"), log.all());
-            Assertions.assertFalse(log.logged(Level.INFO, "Merged new default entries"), log.all());
-        }
-
-        @Test
-        @DisplayName("falls back to the bundled defaults in memory so the plugin still enables")
-        void fallsBackToDefaults(@TempDir Path dataFolder) throws IOException {
-            write(dataFolder.resolve("config.yml"), BROKEN);
-            ConfigManager config = manager(dataFolder, new CapturingLogger());
-            config.load();
-            Assertions.assertEquals(DeportationSettings.defaults(), config.settings());
-            Assertions.assertEquals(DatabaseSettings.defaults(), config.databaseSettings());
         }
 
         @Test
         @DisplayName("a broken language.yml still leaves the messages readable")
-        void brokenLanguageFallsBack(@TempDir Path dataFolder) throws IOException {
-            Path file = dataFolder.resolve("language.yml");
-            write(file, "no-permission: \"nope\"\n  bad-indent: true\n");
-            CapturingLogger log = new CapturingLogger();
-            ConfigManager config = manager(dataFolder, log);
-            config.load();
+        void brokenLanguageFallsBack() throws IOException {
+            write("language.yml", "no-permission: \"nope\"\n  bad-indent: true\n");
+            ConfigManager config = loaded();
             Assertions.assertTrue(log.logged(Level.SEVERE, "Could not parse language.yml"),
                     log.all());
-            Assertions.assertEquals("<red>You don't have permission to do that.",
-                    config.messages().rawFor(MessageKeys.NO_PERMISSION));
+            Assertions.assertEquals("You don't have permission to do that.",
+                    message(config, MessageKeys.NO_PERMISSION));
+        }
+    }
+
+    @Nested
+    @DisplayName("a value of the wrong type in config.yml")
+    class WrongType {
+
+        @Test
+        @DisplayName("stops the first load, rather than running on settings nobody chose")
+        void isRefused() throws IOException {
+            for (String mistake : List.of("reminder-ticks: \"often\"\n", "database:\n  port: \"default\"\n",
+                    "mysql:\n  hostname: db.internal\n  port: \"default\"\n", "reminder:\n  ticks: \"often\"\n",
+                    "database: \"db.internal\"\n", "mysql: \"db.internal\"\n", "database:\n  - db.internal\n",
+                    "just some text\n")) {
+                write("config.yml", mistake);
+                Assertions.assertThrows(IOException.class, manager()::load, mistake);
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("reload")
+    class Reload {
+
+        @Test
+        @DisplayName("publishes edited settings and messages")
+        void publishesEdits() throws IOException {
+            ConfigManager config = loaded();
+            write("config.yml", "reminder-ticks: 40\n");
+            write("language.yml", "no-permission: \"nope\"\n");
+
+            config.reload();
+
+            Assertions.assertEquals(40, config.settings().reminderTicks());
+            Assertions.assertEquals("nope", message(config, MessageKeys.NO_PERMISSION));
+        }
+
+        @Test
+        @DisplayName("a file that does not parse is refused and everything stays as it was")
+        void brokenFileKeepsTheOldSnapshot() throws IOException {
+            ConfigManager config = loaded();
+            write("config.yml", "reminder-ticks: 40\n");
+            write("language.yml", "no-permission: \"nope\"\n  bad-indent: true\n");
+
+            Assertions.assertThrows(IOException.class, config::reload);
+
+            Assertions.assertEquals(DeportationSettings.defaults(), config.settings(),
+                    "config.yml was valid, but half a reload must not be published");
+            Assertions.assertNotEquals("nope", message(config, MessageKeys.NO_PERMISSION));
+        }
+
+        @Test
+        @DisplayName("a value of the wrong type is refused")
+        void wrongTypeIsRefused() throws IOException {
+            ConfigManager config = loaded();
+            write("config.yml", "reminder-ticks: \"often\"\n");
+
+            Assertions.assertThrows(IOException.class, config::reload);
+
+            Assertions.assertEquals(DeportationSettings.defaults(), config.settings());
+        }
+
+        @Test
+        @DisplayName("a changed database section waits for a restart, and says so")
+        void databaseIsNotReloadable() throws IOException {
+            ConfigManager config = loaded();
+            write("config.yml", "database:\n  hostname: elsewhere\n");
+
+            config.reload();
+
+            Assertions.assertEquals("localhost", config.databaseSettings().hostname());
+            Assertions.assertTrue(log.logged(Level.WARNING, "restart"), log.all());
         }
     }
 }

@@ -6,18 +6,14 @@
 # cannot inject colours, hover text or clickable commands into a message shown to someone else.
 # You can still use markup freely in the templates below - only the substituted values are literal.
 #
-# Missing keys are merged back in from the plugin jar on startup, so a key you delete reappears.
+# A key missing from this file uses the text from defaults/language.yml, and a warning names it.
 # A key that cannot be found at all renders as its own name (e.g. "player-not-found") in game.
 # A message that is not valid MiniMessage also renders as its own key rather than throwing.
 #
 # A value may be written as a list instead of a string; the lines are joined with newlines into one
 # multi-line message.
 #
-# IMPORTANT - comments and rewrites: the YAML library this plugin uses (Sponge Configurate) can read
-# comments but cannot write them. This block, the file header, is the one part that survives. Your
-# message TEXT is never touched. But on the one startup after an update that adds a new message, the
-# file is rewritten and the per-key comments below are lost. The plugin logs a warning when that
-# happens, and the fully commented copy always lives inside the plugin jar at language.yml.
+# The plugin never writes to this file after creating it. Apply changes with /deportation reload.
 
 # Command Messages
 no-permission: "<red>You don't have permission to do that."
@@ -31,15 +27,34 @@ player-not-deported: "<red>The player <player> was not deported."
 player-undeported: "<green>You successfully undeported the player <player>!"
 deportation-updated: "<yellow>Updated deportation for <player> with new reason: <reason> for <time>"
 
-# Shown when an action fails unexpectedly (usually a database problem). <message> is the
-# underlying error text.
+# Shown when an action fails unexpectedly (usually a database problem). <message> is error-detail.
+# The cause is written to the server log and never to chat.
 error: "<red>Something went wrong: <message>"
+error-detail: "an internal error. Check the server log."
 
-# Shown to the staff member alongside a *successful* deport when something around the deportation
-# needs their attention: a pre-existing mute that had to be ended to enact the deportation mute
-# (the ids are listed so you can see whose it was), or a configured LuckPerms group that does not
-# exist. <message> carries the detail.
+# /deportation reload
+reload-success: "<green>Deportation configuration reloaded."
+reload-failed: "<red>The configuration could not be reloaded, so nothing changed. Check the server log."
+
+# Shown to the staff member alongside a *successful* deport or undeport when something around it
+# needs their attention. <message> is one of the deport-warning-* texts below.
 deport-warning: "<yellow>Note: <message>"
+# <ids> lists punishment numbers, for example "#12, #15".
+deport-warning-mutes-ended: "this ended mutes issued by other staff: <ids>. Undeporting will not restore them."
+deport-warning-mute-not-created: "LibertyBans could not create the mute that records this deportation."
+# <id>
+deport-warning-mute-not-updated: "LibertyBans mute #<id> still has the old reason and end date."
+# <group>
+deport-warning-group-missing: "the LuckPerms group <group> does not exist, so it was not applied."
+# <group>
+deport-warning-group-not-applied: "LuckPerms could not add the player to the group <group>."
+# <id>
+deport-warning-mute-not-ended: "LibertyBans mute #<id> may still be in force."
+# <group>
+deport-warning-group-not-removed: "LuckPerms could not remove the player from the group <group>."
+
+# Fills <sender> in staff-deportation-notification when the console deported the player.
+sender-console: "Console"
 
 # Player Restriction Messages
 # One per toggle in config.yml's restrictions section. To stop enforcing one of these, turn the
@@ -63,14 +78,13 @@ deportation-lifted: "<green>Your deportation has been lifted by staff. You are n
 reminder-message: "Hello please click <click:open_url:'https://how-to-appeal.com'>Here</click> to check on how to appeal!"
 
 # Action Bar Message for deported players
-deportation-actionbar: "<red>You have been deported for: <reason> until <time>"
+deportation-actionbar: "<red>You have been deported for: <reason>. Time remaining: <time>"
 
 # Check Deportation Command Messages
 check-not-deported: "<green><player> is not currently deported."
 check-deportation-status: "<#00aaff><bold>DEPORTATION</bold></#00aaff> <dark_grey>» <green><player> <white>has been deported for <red><reason> <grey>(time left: <remaining>) (#<id>)"
 
-# Shown after LibertyBans /alts: linked accounts that are actively deported (Deportation DB).
-# Deportation uses LibertyBans mutes (same /alts highlighting as other mutes); this line still flags Deportation’s own active set.
+# Sent by /checkdeport when LibertyBans links the player to accounts that are deported now.
 alts-deported-header: "<gold><bold>Deported</bold></gold> <gray>— linked accounts also in Deportation:</gray>"
 alts-deported-line: "<gray>• <gold><name></gold><gray> — <white><reason></white></gray>"
 
@@ -85,10 +99,14 @@ status-offline: "<red>Offline"
 id-unavailable: "<gray>n/a"
 
 # /checkdeport recent history, read from the deportation_history table. History is never pruned, so
-# these lines appear for players who are no longer deported too. <event> is one of Deport, Amend,
-# Undeport or Expire. <operator> is the staff member who acted, or history-operator-console for the
+# these lines appear for players who are no longer deported too. <event> is one of the
+# history-event-* texts below. <operator> is the staff member who acted, or history-operator-console for the
 # console and for an automatic expiry. <when> is a UTC timestamp. Delete nothing here to hide the
 # section - it is only sent when the player has at least one recorded event.
 history-header: "<gold><bold>History</bold></gold> <gray>— most recent deportation events:</gray>"
 history-line: "<gray>• <white><event></white> <gray>by <white><operator></white> <dark_gray>(<when>)</dark_gray> <gray>— <white><reason></white></gray>"
 history-operator-console: "<gray>Console"
+history-event-deport: "Deport"
+history-event-amend: "Amend"
+history-event-undeport: "Undeport"
+history-event-expire: "Expire"
