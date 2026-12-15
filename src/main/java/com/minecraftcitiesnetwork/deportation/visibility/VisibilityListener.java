@@ -1,7 +1,7 @@
 package com.minecraftcitiesnetwork.deportation.visibility;
 
-import com.minecraftcitiesnetwork.deportation.event.PlayerDeportedEvent;
-import com.minecraftcitiesnetwork.deportation.event.PlayerUndeportedEvent;
+import com.minecraftcitiesnetwork.deportation.api.event.PlayerDeportedEvent;
+import com.minecraftcitiesnetwork.deportation.api.event.PlayerUndeportedEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -26,7 +26,7 @@ public final class VisibilityListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onDeported(@NotNull PlayerDeportedEvent event) {
-        Player player = Bukkit.getPlayer(event.getUniqueId());
+        Player player = Bukkit.getPlayer(event.deportation().player());
         if (player != null) {
             PlayerVisibility.hideFromAll(this.plugin, player);
         }
@@ -34,7 +34,7 @@ public final class VisibilityListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onUndeported(@NotNull PlayerUndeportedEvent event) {
-        Player player = Bukkit.getPlayer(event.getUniqueId());
+        Player player = Bukkit.getPlayer(event.previous().player());
         if (player != null) {
             PlayerVisibility.showToAll(this.plugin, player);
         }

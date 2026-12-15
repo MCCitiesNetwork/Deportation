@@ -10,14 +10,15 @@ import net.luckperms.api.LuckPerms;
 import net.luckperms.api.model.user.User;
 import net.luckperms.api.node.NodeType;
 import net.luckperms.api.node.types.InheritanceNode;
+import com.minecraftcitiesnetwork.deportation.api.DeportationApi;
 import com.minecraftcitiesnetwork.deportation.config.ConfigManager;
 import com.minecraftcitiesnetwork.deportation.config.DeportationSettings;
 import com.minecraftcitiesnetwork.deportation.data.DeportationRepository;
 import com.minecraftcitiesnetwork.deportation.data.DeportedPlayer;
 import com.minecraftcitiesnetwork.deportation.data.HistoryEventType;
 import com.minecraftcitiesnetwork.deportation.data.maria.MariaDatabase;
-import com.minecraftcitiesnetwork.deportation.event.PlayerDeportedEvent;
-import com.minecraftcitiesnetwork.deportation.event.PlayerUndeportedEvent;
+import com.minecraftcitiesnetwork.deportation.api.event.PlayerDeportedEvent;
+import com.minecraftcitiesnetwork.deportation.api.event.PlayerUndeportedEvent;
 import org.bukkit.Art;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -89,17 +90,33 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onDeported(@NotNull PlayerDeportedEvent event) {
-        JsonObject json = record(event.getUniqueId(), "deported");
-        json.addProperty("reason", event.getReason());
-        json.addProperty("update", event.isUpdated());
+        JsonObject json = record(event.deportation().player(), "deported");
+        json.addProperty("reason", event.deportation().reason());
+        json.addProperty("update", event.updated());
     }
 
     @EventHandler
     public void onUndeported(@NotNull PlayerUndeportedEvent event) {
-        UUID operator = event.getCause().operator();
-        JsonObject json = record(event.getUniqueId(), "undeported");
-        json.addProperty("manual", event.getCause().manual());
+        UUID operator = event.operator();
+        JsonObject json = record(event.previous().player(), "undeported");
+        json.addProperty("manual", !event.expired());
         json.addProperty("operator", operator == null ? null : operator.toString());
+    }
+
+    private static @NotNull String api(@NotNull UUID player) {
+        DeportationApi api = Bukkit.getServicesManager().load(DeportationApi.class);
+        if (api == null) {
+            return "none";
+        }
+        JsonObject json = new JsonObject();
+        json.addProperty("deported", api.isDeported(player));
+        api.deportation(player).ifPresent(deportation -> {
+            json.addProperty("playerName", deportation.playerName());
+            json.addProperty("reason", deportation.reason());
+            json.addProperty("permanent", deportation.permanent());
+            json.addProperty("releaseAt", String.valueOf(deportation.releaseAt()));
+        });
+        return json.toString();
     }
 
     private @NotNull JsonObject record(@NotNull UUID player, @NotNull String type) {
@@ -157,6 +174,8 @@ public final class ProbePlugin extends JavaPlugin implements Listener {
                 yield seen == null ? "[]" : seen.toString();
             }
             case "state" -> state(player(args[1])).toString();
+            // What another plugin gets from the service, asked off the main thread, as it may be.
+            case "api" -> CompletableFuture.supplyAsync(() -> api(UUID.fromString(args[1]))).join();
             // viewer, target
             case "sees" -> String.valueOf(player(args[1]).canSee(player(args[2])));
             case "perm" -> String.valueOf(player(args[1]).hasPermission(args[2]));

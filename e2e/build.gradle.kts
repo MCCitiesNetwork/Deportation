@@ -19,6 +19,7 @@ dependencies {
     compileOnly(libs.libertybans.api)
     compileOnly(libs.luckperms.api)
     compileOnly(project(":"))
+    compileOnly(project(":api"))
 
     testImplementation(project(":"))
     testRuntimeOnly(libs.paper.api)

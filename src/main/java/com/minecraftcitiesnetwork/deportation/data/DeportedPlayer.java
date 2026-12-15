@@ -1,5 +1,6 @@
 package com.minecraftcitiesnetwork.deportation.data;
 
+import com.minecraftcitiesnetwork.deportation.api.Deportation;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -41,6 +42,11 @@ public record DeportedPlayer(@NotNull UUID uuid,
         // As precise as the columns, so that a record equals the row it is stored in.
         createdAt = createdAt.truncatedTo(ChronoUnit.SECONDS);
         releaseAt = releaseAt == null ? null : releaseAt.truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    /** @return what other plugins see of it, through the API */
+    public @NotNull Deportation published() {
+        return new Deportation(this.uuid, this.playerName, this.reason, this.releaseAt);
     }
 
     /**

@@ -84,6 +84,44 @@ fall. It defaults to `true` only because that was the previous hard-coded behavi
 the invisibility feature it makes a deported player effectively unkillable, so it is worth a
 deliberate decision.
 
+## For other plugins
+
+Deportation publishes an API: `com.minecraftcitiesnetwork:deportation-api`, from
+`https://maven.minecraftcitiesnetwork.com/releases/` (snapshots from `/snapshots/`). Compile against it only;
+Deportation provides it at runtime.
+
+```kotlin
+repositories {
+    maven("https://maven.minecraftcitiesnetwork.com/releases/")
+}
+
+dependencies {
+    compileOnly("com.minecraftcitiesnetwork:deportation-api:2.2.0")
+}
+```
+
+List Deportation as a dependency in your `paper-plugin.yml`, loaded before your plugin, then look the service up:
+
+```java
+DeportationApi deportations = Bukkit.getServicesManager().load(DeportationApi.class);
+boolean deported = deportations.isDeported(player.getUniqueId());
+Optional<Deportation> deportation = deportations.deportation(player.getUniqueId());
+```
+
+Both methods answer from memory, so call them from any thread. A deportation whose time has passed no longer
+counts. Listen to `PlayerDeportedEvent` (a player was deported, or their deportation changed) and
+`PlayerUndeportedEvent` (it ended, by staff or because its time ran out). Every server sharing the database fires
+them, on the main thread. The Javadoc of each type says exactly when.
+
+Everything outside `com.minecraftcitiesnetwork.deportation.api` is internal and changes without notice.
+
+## Upgrading to 2.2.0
+
+**For plugins that use Deportation's classes:** use the API above. The events moved to
+`com.minecraftcitiesnetwork.deportation.api.event`, carry a `Deportation` instead of the plugin's own record, and
+use plain accessors: `deportation()`, `updated()`, `previous()`, `expired()` and `operator()`. Nothing else
+changes for server owners.
+
 ## Upgrading to 2.1.0
 
 Fixes to check against your own server:
@@ -185,7 +223,17 @@ Adventure/MiniMessage is deliberately **not** bundled — Paper supplies it.
 ```
 
 The build needs Java 21 and a running Docker, because the database tests start a real MariaDB. The
-built JAR is written to `build/libs/` as `Deportation-<version>.jar`.
+built JAR is written to `build/libs/` as `Deportation-<version>.jar`, and the API to `api/build/libs/`.
+
+### Releasing
+
+1. Set `version` in `gradle.properties` to the release (`2.2.0`), merge that, and wait for the build.
+2. Publish a GitHub release tagged with the bare version (`2.2.0`) and attach `Deportation-<version>.jar`.
+   Publishing it starts **Deploy Maven**, which checks that the tag matches `gradle.properties` and publishes the
+   API to `/releases`.
+3. Set the next snapshot (`2.2.1-SNAPSHOT`).
+
+A manual run of Deploy Maven publishes the current snapshot to `/snapshots`.
 
 ### Live-server tests
 

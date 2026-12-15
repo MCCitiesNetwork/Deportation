@@ -15,4 +15,4 @@ pluginManagement {
 
 rootProject.name = "Deportation"
 
-include("e2e")
+include("api", "e2e")

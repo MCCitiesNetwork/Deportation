@@ -6,8 +6,8 @@ import com.minecraftcitiesnetwork.deportation.data.DeportationHistoryEntry;
 import com.minecraftcitiesnetwork.deportation.data.DeportationStore;
 import com.minecraftcitiesnetwork.deportation.data.DeportedPlayer;
 import com.minecraftcitiesnetwork.deportation.data.HistoryEventType;
-import com.minecraftcitiesnetwork.deportation.event.PlayerDeportedEvent;
-import com.minecraftcitiesnetwork.deportation.event.PlayerUndeportedEvent;
+import com.minecraftcitiesnetwork.deportation.api.event.PlayerDeportedEvent;
+import com.minecraftcitiesnetwork.deportation.api.event.PlayerUndeportedEvent;
 import com.minecraftcitiesnetwork.deportation.libertybans.DeportationMutes;
 import com.minecraftcitiesnetwork.deportation.libertybans.DeportationMutes.Actor;
 import com.minecraftcitiesnetwork.deportation.libertybans.DeportationMutes.CreateResult;
@@ -87,7 +87,7 @@ class DeportationServiceTest {
         Assertions.assertEquals(List.of("add deported"), this.groups.calls);
         PlayerDeportedEvent event = Assertions.assertInstanceOf(PlayerDeportedEvent.class,
                 this.server.events.getFirst());
-        Assertions.assertEquals("griefing", event.getReason());
+        Assertions.assertEquals("griefing", event.deportation().reason());
     }
 
     @Test
@@ -305,7 +305,7 @@ class DeportationServiceTest {
 
         Assertions.assertTrue(this.service.isDeported(PLAYER));
         Assertions.assertFalse(Assertions.assertInstanceOf(PlayerDeportedEvent.class,
-                this.server.events.getFirst()).isUpdated());
+                this.server.events.getFirst()).updated());
         Assertions.assertEquals(List.of(), this.server.commands);
         Assertions.assertEquals(List.of(), this.mutes.calls);
         Assertions.assertEquals(List.of(), this.groups.calls);
@@ -321,8 +321,8 @@ class DeportationServiceTest {
         this.service.syncAll().join();
 
         Assertions.assertFalse(this.service.isDeported(PLAYER));
-        Assertions.assertTrue(Assertions.assertInstanceOf(PlayerUndeportedEvent.class,
-                this.server.events.getLast()).getCause().manual());
+        Assertions.assertFalse(Assertions.assertInstanceOf(PlayerUndeportedEvent.class,
+                this.server.events.getLast()).expired());
         Assertions.assertEquals(List.of(), this.server.commands);
     }
 
@@ -335,7 +335,7 @@ class DeportationServiceTest {
         this.service.syncAll().join();
 
         Assertions.assertTrue(Assertions.assertInstanceOf(PlayerUndeportedEvent.class,
-                this.server.events.getLast()).isExpired());
+                this.server.events.getLast()).expired());
     }
 
     @Test
@@ -348,7 +348,7 @@ class DeportationServiceTest {
 
         Assertions.assertEquals("second", this.service.get(PLAYER).reason());
         Assertions.assertTrue(Assertions.assertInstanceOf(PlayerDeportedEvent.class,
-                this.server.events.getLast()).isUpdated());
+                this.server.events.getLast()).updated());
     }
 
     @Test
@@ -412,6 +412,11 @@ class DeportationServiceTest {
         this.store.record(this.store.rows.remove(PLAYER), type, operator);
     }
 
+    private void assertReleasedBy(@NotNull UUID operator) {
+        Assertions.assertFalse(onlyRelease().expired());
+        Assertions.assertEquals(operator, onlyRelease().operator());
+    }
+
     private @NotNull PlayerUndeportedEvent onlyRelease() {
         List<PlayerUndeportedEvent> releases = this.server.events.stream()
                 .filter(PlayerUndeportedEvent.class::isInstance).map(PlayerUndeportedEvent.class::cast).toList();
@@ -427,7 +432,7 @@ class DeportationServiceTest {
 
         this.service.syncAll().join();
 
-        Assertions.assertEquals(new UndeportCause.Manual(STAFF), onlyRelease().getCause());
+        assertReleasedBy(STAFF);
     }
 
     @Test
@@ -438,7 +443,7 @@ class DeportationServiceTest {
 
         this.service.syncAll().join();
 
-        Assertions.assertTrue(onlyRelease().isExpired());
+        Assertions.assertTrue(onlyRelease().expired());
     }
 
     @Test
@@ -448,7 +453,7 @@ class DeportationServiceTest {
         undeportByStaff();
 
         Assertions.assertEquals(1, this.server.events.size());
-        Assertions.assertEquals(new UndeportCause.Manual(STAFF), onlyRelease().getCause());
+        assertReleasedBy(STAFF);
     }
 
     @Test
@@ -459,7 +464,7 @@ class DeportationServiceTest {
 
         Assertions.assertEquals(1, this.server.events.size());
         Assertions.assertEquals("again", Assertions.assertInstanceOf(PlayerDeportedEvent.class,
-                this.server.events.getFirst()).getReason());
+                this.server.events.getFirst()).deportation().reason());
     }
 
     @Test
@@ -474,7 +479,7 @@ class DeportationServiceTest {
         Assertions.assertEquals(List.of("apply"), this.mutes.calls);
         Assertions.assertEquals(List.of("add deported"), this.groups.calls);
         Assertions.assertEquals(List.of(), this.server.commands);
-        Assertions.assertEquals(new UndeportCause.Manual(STAFF), onlyRelease().getCause());
+        assertReleasedBy(STAFF);
         Assertions.assertFalse(this.service.isDeported(PLAYER));
     }
 
@@ -516,7 +521,7 @@ class DeportationServiceTest {
         Assertions.assertEquals(List.of(), this.groups.calls);
         Assertions.assertEquals(1, this.server.events.size());
         Assertions.assertTrue(Assertions.assertInstanceOf(PlayerDeportedEvent.class,
-                this.server.events.getFirst()).isUpdated());
+                this.server.events.getFirst()).updated());
     }
 
     @Test
@@ -538,7 +543,7 @@ class DeportationServiceTest {
         Assertions.assertInstanceOf(DeportResult.Error.class, deport(null, "y"));
 
         Assertions.assertEquals("griefing", Assertions.assertInstanceOf(PlayerDeportedEvent.class,
-                this.server.events.getFirst()).getReason());
+                this.server.events.getFirst()).deportation().reason());
     }
 
     @Test
