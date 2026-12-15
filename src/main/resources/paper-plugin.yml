@@ -1,8 +1,8 @@
 name: Deportation
 version: "${version}"
 api-version: '1.21.8'
-main: net.minecraftcitiesnetwork.deportation.DeportationPlugin
-bootstrapper: net.minecraftcitiesnetwork.deportation.PluginBootstrap
+main: com.minecraftcitiesnetwork.deportation.DeportationPlugin
+bootstrapper: com.minecraftcitiesnetwork.deportation.PluginBootstrap
 authors: [ MinecraftCitiesNetwork ]
 dependencies:
   server:

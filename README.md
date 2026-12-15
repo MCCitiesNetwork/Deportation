@@ -115,6 +115,10 @@ On first start, migration V5 adds the column `deportation_group` to `deported_pl
 version 2.0.0 refuses to start on that database, so **update every server that shares it at the same
 time**. Back up the database first, in case you need to go back.
 
+**For plugins that listen to Deportation's events:** the package is now `com.minecraftcitiesnetwork.deportation`
+instead of `net.minecraftcitiesnetwork.deportation`, so `PlayerDeportedEvent` and `PlayerUndeportedEvent` are in
+`com.minecraftcitiesnetwork.deportation.event`. Update the imports and rebuild those plugins.
+
 New: `/deportation reload` and its permission `deportation.reload`. New text keys in `language.yml`
 are used from their defaults until you copy them in.
 
@@ -210,7 +214,7 @@ and is not part of `build`.
 
 ## Author
 
-MinecraftCitiesNetwork (net.minecraftcitiesnetwork)
+MinecraftCitiesNetwork (com.minecraftcitiesnetwork)
 
 ## Version
 
