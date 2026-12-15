@@ -1,5 +1,7 @@
 package com.minecraftcitiesnetwork.deportation.deport;
 
+import com.minecraftcitiesnetwork.deportation.api.event.PlayerDeportedEvent;
+import com.minecraftcitiesnetwork.deportation.api.event.PlayerUndeportedEvent;
 import com.minecraftcitiesnetwork.deportation.concurrent.Throwables;
 import com.minecraftcitiesnetwork.deportation.concurrent.WorkInProgress;
 import com.minecraftcitiesnetwork.deportation.config.DeportationSettings;
@@ -9,8 +11,6 @@ import com.minecraftcitiesnetwork.deportation.data.DeportedPlayer;
 import com.minecraftcitiesnetwork.deportation.data.HistoryEventType;
 import com.minecraftcitiesnetwork.deportation.deport.DeportationRecords.Reading;
 import com.minecraftcitiesnetwork.deportation.deport.DeportationRecords.Turn;
-import com.minecraftcitiesnetwork.deportation.event.PlayerDeportedEvent;
-import com.minecraftcitiesnetwork.deportation.event.PlayerUndeportedEvent;
 import com.minecraftcitiesnetwork.deportation.libertybans.DeportationMutes;
 import com.minecraftcitiesnetwork.deportation.libertybans.DeportationMutes.Actor;
 import com.minecraftcitiesnetwork.deportation.libertybans.DeportationMutes.CreateResult;
@@ -171,10 +171,15 @@ public final class DeportationService {
     /** Puts another server's change, if there was one, into effect here. Main thread only. */
     private void announce(@NotNull Reading reading) {
         if (reading.deportedElsewhere()) {
-            this.server.callEvent(new PlayerDeportedEvent(reading.stored(), reading.known() != null));
+            this.server.callEvent(new PlayerDeportedEvent(reading.stored().published(), reading.known() != null));
         } else if (reading.releasedElsewhere()) {
-            this.server.callEvent(new PlayerUndeportedEvent(reading.known(), reading.releasedBy()));
+            this.server.callEvent(released(reading.known(), reading.releasedBy()));
         }
+    }
+
+    private static @NotNull PlayerUndeportedEvent released(@NotNull DeportedPlayer previous,
+                                                           @NotNull UndeportCause cause) {
+        return new PlayerUndeportedEvent(previous.published(), !cause.manual(), cause.operator());
     }
 
     @FunctionalInterface
@@ -268,7 +273,7 @@ public final class DeportationService {
                         .thenCompose(ignored -> CompletableFuture.failedFuture(ex)))
                 .thenCompose(record -> joinGroup(uuid, group, existing).thenApply(groupWarnings -> () -> {
                     runConfiguredCommands(this.settings.get().deportCommands(), playerName);
-                    this.server.callEvent(new PlayerDeportedEvent(record, existing != null));
+                    this.server.callEvent(new PlayerDeportedEvent(record.published(), existing != null));
                     List<DeportWarning> warnings = new ArrayList<>(mute.warnings());
                     warnings.addAll(groupWarnings);
                     return new DeportResult.Success(existing != null, warnings);
@@ -425,7 +430,7 @@ public final class DeportationService {
                     (groupWarnings, muteWarnings) -> () -> {
                         this.logger.info("Released " + previous.uuid() + " (" + previous.playerName() + "): " + event);
                         runConfiguredCommands(this.settings.get().undeportCommands(), previous.playerName());
-                        this.server.callEvent(new PlayerUndeportedEvent(previous, cause));
+                        this.server.callEvent(released(previous, cause));
                         List<DeportWarning> warnings = new ArrayList<>(groupWarnings);
                         warnings.addAll(muteWarnings);
                         return new UndeportResult.Success(warnings);

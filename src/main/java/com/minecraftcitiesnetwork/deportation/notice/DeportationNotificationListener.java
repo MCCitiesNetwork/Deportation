@@ -1,7 +1,7 @@
 package com.minecraftcitiesnetwork.deportation.notice;
 
-import com.minecraftcitiesnetwork.deportation.event.PlayerDeportedEvent;
-import com.minecraftcitiesnetwork.deportation.event.PlayerUndeportedEvent;
+import com.minecraftcitiesnetwork.deportation.api.event.PlayerDeportedEvent;
+import com.minecraftcitiesnetwork.deportation.api.event.PlayerUndeportedEvent;
 import com.minecraftcitiesnetwork.deportation.localisation.MessageContainer;
 import com.minecraftcitiesnetwork.deportation.localisation.MessageKeys;
 import org.bukkit.Bukkit;
@@ -27,21 +27,21 @@ public final class DeportationNotificationListener implements Listener {
 
     @EventHandler
     public void onPlayerDeported(@NotNull PlayerDeportedEvent event) {
-        Player player = Bukkit.getPlayer(event.getUniqueId());
+        Player player = Bukkit.getPlayer(event.deportation().player());
         if (player != null) {
             player.sendMessage(this.messages.messageFor(MessageKeys.PLAYER_DEPORTED_NOTIFICATION,
-                    MessageContainer.value("reason", event.getReason()),
+                    MessageContainer.value("reason", event.deportation().reason()),
                     MessageContainer.markup("time",
-                            this.messages.remaining(event.getReleaseAt(), Instant.now()))));
+                            this.messages.remaining(event.deportation().releaseAt(), Instant.now()))));
         }
     }
 
     @EventHandler
     public void onPlayerUndeported(@NotNull PlayerUndeportedEvent event) {
-        Player player = Bukkit.getPlayer(event.getUniqueId());
+        Player player = Bukkit.getPlayer(event.previous().player());
         if (player != null) {
-            player.sendMessage(this.messages.messageFor(event.getCause().manual()
-                    ? MessageKeys.DEPORTATION_LIFTED : MessageKeys.DEPORTATION_EXPIRED));
+            player.sendMessage(this.messages.messageFor(event.expired()
+                    ? MessageKeys.DEPORTATION_EXPIRED : MessageKeys.DEPORTATION_LIFTED));
         }
     }
 }

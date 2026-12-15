@@ -1,6 +1,7 @@
 package com.minecraftcitiesnetwork.deportation;
 
 import net.kyori.adventure.util.Ticks;
+import com.minecraftcitiesnetwork.deportation.api.DeportationApi;
 import com.minecraftcitiesnetwork.deportation.check.CheckDeportCommand;
 import com.minecraftcitiesnetwork.deportation.command.CommandFailures;
 import com.minecraftcitiesnetwork.deportation.command.PlayerTargets;
@@ -14,6 +15,7 @@ import com.minecraftcitiesnetwork.deportation.deport.BukkitServerActions;
 import com.minecraftcitiesnetwork.deportation.deport.DatabaseSync;
 import com.minecraftcitiesnetwork.deportation.deport.DeportCommand;
 import com.minecraftcitiesnetwork.deportation.deport.DeportationService;
+import com.minecraftcitiesnetwork.deportation.deport.PublishedDeportations;
 import com.minecraftcitiesnetwork.deportation.deport.UnDeportCommand;
 import com.minecraftcitiesnetwork.deportation.libertybans.LibertyBansIntegration;
 import com.minecraftcitiesnetwork.deportation.luckperms.LuckPermsIntegration;
@@ -27,6 +29,7 @@ import com.minecraftcitiesnetwork.deportation.visibility.DeportedJoinListener;
 import com.minecraftcitiesnetwork.deportation.visibility.VisibilityListener;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.incendo.cloud.paper.PaperCommandManager;
@@ -37,6 +40,7 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -97,6 +101,9 @@ public final class DeportationPlugin extends JavaPlugin {
         registerListeners(this.service, config, sync);
         startTasks(this.service, config, sync);
         registerCommands(this.service, config, libertyBans, this.executors);
+        // Paper takes it away again when the plugin is disabled.
+        getServer().getServicesManager().register(DeportationApi.class,
+                new PublishedDeportations(this.service::get, Instant::now), this, ServicePriority.Normal);
     }
 
     private void disable(@NotNull String reason, @NotNull Exception ex) {

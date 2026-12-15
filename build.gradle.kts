@@ -13,6 +13,9 @@ dependencies {
     compileOnly(libs.libertybans.api)
     compileOnly(libs.luckperms.api)
 
+    // The API other plugins compile against. Bundled, and never relocated: they look its classes up by name.
+    implementation(project(":api"))
+
     // Command framework. Chosen over Brigadier because /deport takes flags.
     implementation(libs.cloud.paper)
 
