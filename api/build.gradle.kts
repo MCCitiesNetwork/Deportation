@@ -6,9 +6,9 @@ plugins {
 }
 
 dependencies {
-    // The events are Bukkit events, so the API cannot avoid Paper's types.
-    compileOnlyApi(libs.paper.api)
-    compileOnlyApi(libs.annotations)
+    // The events are Bukkit events, so the API cannot avoid Paper's types. compileOnly, not compileOnlyApi: every
+    // consumer brings its own Paper, and a published dependency would push this version onto them.
+    compileOnly(libs.paper.api)
     testImplementation(libs.paper.api)
 }
 
