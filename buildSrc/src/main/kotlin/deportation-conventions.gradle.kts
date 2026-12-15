@@ -7,7 +7,7 @@ plugins {
 // read by name. Every version still lives in gradle/libs.versions.toml.
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
-group = "net.minecraftcitiesnetwork"
+group = "com.minecraftcitiesnetwork"
 version = providers.gradleProperty("version").get()
 
 val targetJavaVersion = libs.findVersion("java").get().requiredVersion.toInt()
