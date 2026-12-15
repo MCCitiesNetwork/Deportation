@@ -12,10 +12,12 @@ java {
 publishing {
     repositories {
         maven {
-            // The workflow passes the full URL, including /snapshots or /releases. The default cannot resolve,
-            // so a publish without deployUrl fails instead of going somewhere unintended.
+            // The network's repository, as in its other plugins: the version picks snapshots or releases.
+            // -PdeployUrl=<url> publishes somewhere else.
             name = "deploy"
-            url = uri(providers.gradleProperty("deployUrl").getOrElse("https://example.invalid"))
+            val snapshot = version.toString().endsWith("-SNAPSHOT")
+            val defaultUrl = "https://maven.minecraftcitiesnetwork.com/" + if (snapshot) "snapshots" else "releases"
+            url = uri(providers.gradleProperty("deployUrl").getOrElse(defaultUrl))
             credentials {
                 username = providers.gradleProperty("deployUsername").orNull
                 password = providers.gradleProperty("deployPassword").orNull

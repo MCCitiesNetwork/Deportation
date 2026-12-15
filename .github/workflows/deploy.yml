@@ -1,7 +1,8 @@
 name: Deploy Maven
 
-# Publishes the API (com.minecraftcitiesnetwork:deportation-api) when a GitHub release is published. A manual run
-# publishes the version in gradle.properties: a -SNAPSHOT goes to /snapshots, anything else to /releases.
+# Publishes the API (com.minecraftcitiesnetwork:deportation-api) when a GitHub release is published, and attaches the
+# plugin jar to that release. A manual run publishes the version in gradle.properties: a -SNAPSHOT goes to
+# /snapshots, anything else to /releases (see deportation-publish).
 on:
   release:
     types: [published]
@@ -15,7 +16,8 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      # To attach the plugin jar to the release.
+      contents: write
 
     steps:
       - name: Checkout
@@ -31,8 +33,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Determine the version and repository path
-        id: repo-path
+      - name: Check the version
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
@@ -42,11 +43,6 @@ jobs:
             echo "::error::Release tag ${TAG} does not match version ${VERSION} in gradle.properties."
             exit 1
           fi
-          if [[ "$VERSION" == *-SNAPSHOT ]]; then
-            echo "suffix=/snapshots" >> "$GITHUB_OUTPUT"
-          else
-            echo "suffix=/releases" >> "$GITHUB_OUTPUT"
-          fi
 
       # A failing suite blocks the deploy. The database tests use the runner's Docker.
       - name: Build and test
@@ -54,9 +50,17 @@ jobs:
           chmod +x ./gradlew
           ./gradlew build
 
+      # The organisation's credentials for maven.minecraftcitiesnetwork.com.
       - name: Publish to Maven
         run: ./gradlew :api:publishMavenPublicationToDeployRepository
         env:
-          ORG_GRADLE_PROJECT_deployUrl: ${{ secrets.MAVEN_REPOSITORY_URL }}${{ steps.repo-path.outputs.suffix }}
-          ORG_GRADLE_PROJECT_deployUsername: ${{ secrets.MAVEN_REPOSITORY_USERNAME }}
-          ORG_GRADLE_PROJECT_deployPassword: ${{ secrets.MAVEN_REPOSITORY_PASSWORD }}
+          ORG_GRADLE_PROJECT_deployUsername: ${{ secrets.MAVEN_USERNAME }}
+          ORG_GRADLE_PROJECT_deployPassword: ${{ secrets.MAVEN_PASSWORD }}
+
+      # Server owners download the plugin from the release.
+      - name: Attach the plugin jar to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "${TAG}" "build/libs/Deportation-${TAG}.jar"

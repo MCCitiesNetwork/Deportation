@@ -228,9 +228,9 @@ built JAR is written to `build/libs/` as `Deportation-<version>.jar`, and the AP
 ### Releasing
 
 1. Set `version` in `gradle.properties` to the release (`2.2.0`), merge that, and wait for the build.
-2. Publish a GitHub release tagged with the bare version (`2.2.0`) and attach `Deportation-<version>.jar`.
-   Publishing it starts **Deploy Maven**, which checks that the tag matches `gradle.properties` and publishes the
-   API to `/releases`.
+2. Publish a GitHub release tagged with the bare version (`2.2.0`). Publishing it starts **Deploy Maven**, which
+   checks that the tag matches `gradle.properties`, publishes the API to `/releases` and attaches
+   `Deportation-<version>.jar` to the release.
 3. Set the next snapshot (`2.2.1-SNAPSHOT`).
 
 A manual run of Deploy Maven publishes the current snapshot to `/snapshots`.
