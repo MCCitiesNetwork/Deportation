@@ -27,7 +27,7 @@ publishing {
     afterEvaluate {
         publications.withType<MavenPublication> {
             pom {
-                url.set("https://github.com/MCCitiesNetwork/Deportation")
+                url.set("https://github.com/MCCitiesNetwork/deportation")
                 developers {
                     developer {
                         id.set("MCCitiesNetwork")
@@ -35,9 +35,9 @@ publishing {
                     }
                 }
                 scm {
-                    connection.set("scm:git:git://github.com/MCCitiesNetwork/Deportation.git")
-                    developerConnection.set("scm:git:ssh://github.com/MCCitiesNetwork/Deportation.git")
-                    url.set("https://github.com/MCCitiesNetwork/Deportation")
+                    connection.set("scm:git:git://github.com/MCCitiesNetwork/deportation.git")
+                    developerConnection.set("scm:git:ssh://github.com/MCCitiesNetwork/deportation.git")
+                    url.set("https://github.com/MCCitiesNetwork/deportation")
                 }
             }
         }
