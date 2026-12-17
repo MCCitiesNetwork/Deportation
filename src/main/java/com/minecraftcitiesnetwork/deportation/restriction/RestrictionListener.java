@@ -113,8 +113,11 @@ public final class RestrictionListener implements Listener {
      * situations, such as a click on air, where the item in the hand is still used unless that is denied too.
      *
      * <p>A pressure plate or tripwire is blocked without a message, since nobody steps on one deliberately.
+     *
+     * <p>This runs first, at LOWEST, because plugins that act on a click (MyCommand's block sets, for one) do so at
+     * NORMAL and skip only an event that is already cancelled.
      */
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerInteract(@NotNull PlayerInteractEvent event) {
         if (event.getAction() == Action.PHYSICAL) {
             block(event, event.getPlayer(), Restriction.INTERACT);

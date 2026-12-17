@@ -95,4 +95,14 @@ class RestrictionListenerTest {
         Assertions.assertNotEquals(Event.Result.DENY, event.useItemInHand());
         Assertions.assertEquals(List.of(), this.received);
     }
+
+    /** Plugins such as MyCommand run their block commands at NORMAL unless the event is already cancelled. */
+    @Test
+    void interactionIsCancelledBeforePluginsAtNormalPriorityActOnIt() throws NoSuchMethodException {
+        org.bukkit.event.EventHandler handler = RestrictionListener.class
+                .getMethod("onPlayerInteract", PlayerInteractEvent.class)
+                .getAnnotation(org.bukkit.event.EventHandler.class);
+
+        Assertions.assertEquals(org.bukkit.event.EventPriority.LOWEST, handler.priority());
+    }
 }
